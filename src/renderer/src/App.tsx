@@ -7,6 +7,7 @@ import { EditorPage } from './components/EditorPage';
 import { LibraryPage } from './components/LibraryPage';
 import { RecordingHud } from './components/RecordingHud';
 import { SettingsPage } from './components/SettingsPage';
+import { BakePage } from './components/BakePage';
 import { Spinner } from './components/Bits';
 
 function Shell(): ReactNode {
@@ -172,6 +173,7 @@ export default function App(): ReactNode {
   return (
     <Routes>
       <Route path="/hud" element={<RecordingHud />} />
+      <Route path="/bake" element={<BakePage />} />
       <Route element={<Shell />}>
         <Route path="/" element={<LibraryPage mode="library" />} />
         <Route path="/trash" element={<LibraryPage mode="trash" />} />

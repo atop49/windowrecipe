@@ -127,9 +127,29 @@ const MIGRATION_002_SQL = `
 ALTER TABLE steps ADD COLUMN confirmed_at INTEGER;
 `;
 
+const MIGRATION_003_SQL = `
+CREATE TABLE export_jobs_v3 (
+  id TEXT PRIMARY KEY,
+  tutorial_id TEXT NOT NULL REFERENCES tutorials(id) ON DELETE CASCADE,
+  format TEXT NOT NULL CHECK (format IN ('pdf', 'html', 'md')),
+  status TEXT NOT NULL CHECK (status IN ('pending', 'running', 'completed', 'failed', 'cancelled')),
+  file_path TEXT,
+  warnings_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(warnings_json)),
+  error_code TEXT,
+  created_at INTEGER NOT NULL,
+  completed_at INTEGER
+);
+INSERT INTO export_jobs_v3 (id, tutorial_id, format, status, file_path, warnings_json, error_code, created_at, completed_at)
+  SELECT id, tutorial_id, format, status, file_path, warnings_json, error_code, created_at, completed_at FROM export_jobs;
+DROP TABLE export_jobs;
+ALTER TABLE export_jobs_v3 RENAME TO export_jobs;
+CREATE INDEX idx_export_jobs_tutorial ON export_jobs(tutorial_id, created_at DESC);
+`;
+
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: 'initial_schema', sql: MIGRATION_001_SQL },
   { version: 2, name: 'step_confirmed_at', sql: MIGRATION_002_SQL },
+  { version: 3, name: 'export_jobs_cancelled', sql: MIGRATION_003_SQL },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

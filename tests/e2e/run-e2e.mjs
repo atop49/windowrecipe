@@ -687,7 +687,7 @@ try {
   ok(inputStep.context.inputCount === 11, '输入事件计数为 11（含空格）');
   const switchStep = recorded.steps.find((step) => step.actionType === 'window_switch');
   ok(
-    !switchStep || switchStep.context.windowTitle === 'WindowRecipe 输入测试目标',
+    !switchStep || switchStep.context.window?.title === 'WindowRecipe 输入测试目标',
     '若有窗口切换步骤，其窗口标题为测试窗口',
   );
   ok(

@@ -166,6 +166,123 @@ export interface StepRevisionView {
   createdAt: number;
 }
 
+export type ExportFormat = 'pdf' | 'html' | 'md';
+export type ExportJobStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
+export type PrecheckSeverity = 'block' | 'warn' | 'info';
+
+/** 预检只依赖这一份最小步骤投影；渲染层不会自行计算，导出时由主进程重新读取数据库。 */
+export interface PrecheckStepInput {
+  id: string;
+  orderIndex: number;
+  revision: number;
+  workflowState: WorkflowState;
+  sensitiveReview: SensitiveReview;
+  textSource: TextSource;
+  aiState: AiState;
+  title: string;
+  plainText: string;
+  richText: RichTextDoc;
+  annotation: AnnotationJson;
+  screenshotPath: string | null;
+  imageWidth: number | null;
+  imageHeight: number | null;
+}
+
+export interface ScreenshotInfo {
+  exists: boolean;
+  readable: boolean;
+  width: number | null;
+  height: number | null;
+  bytes: number;
+  sha256: string | null;
+}
+
+export interface PrecheckInput {
+  tutorial: Pick<
+    Tutorial,
+    'id' | 'title' | 'summary' | 'titleSource' | 'summarySource' | 'deletedAt' | 'updatedAt'
+  > | null;
+  steps: PrecheckStepInput[];
+  screenshots: Record<string, ScreenshotInfo | null>;
+  format: ExportFormat;
+  aiRunning?: boolean;
+}
+
+export interface PrecheckIssue {
+  rule: string;
+  severity: PrecheckSeverity;
+  stepId: string | null;
+  stepNumber: number | null;
+  message: string;
+}
+
+export type DegradationCode = 'MD-COLOR' | 'MD-HIGHLIGHT' | 'MD-COMMENT';
+
+export interface ExportDegradation {
+  code: DegradationCode;
+  label: string;
+  description: string;
+  stepIds: string[];
+  stepNumbers: number[];
+}
+
+export interface PrecheckResult {
+  tutorialId: string | null;
+  format: ExportFormat;
+  blocked: boolean;
+  issues: PrecheckIssue[];
+  degradations: ExportDegradation[];
+  fingerprint: string;
+  checkedAt: number;
+}
+
+export interface ExportStartInput {
+  tutorialId: string;
+  format: ExportFormat;
+  fingerprint: string;
+  acceptedDegradations?: DegradationCode[];
+}
+
+export interface ExportJobView {
+  id: string;
+  tutorialId: string;
+  format: ExportFormat;
+  status: ExportJobStatus;
+  filePath: string | null;
+  warnings: string[];
+  errorCode: string | null;
+  createdAt: number;
+  completedAt: number | null;
+}
+
+export type ExportPhase = 'precheck' | 'bake' | 'render' | 'write' | 'done' | 'failed' | 'cancelled';
+
+export interface ExportProgress {
+  jobId: string;
+  tutorialId: string;
+  status: ExportJobStatus;
+  phase: ExportPhase;
+  message: string;
+  stepNumber?: number;
+  totalSteps?: number;
+}
+
+/** 烘焙页请求：只传单张原图数据与标注 JSON，不传文件路径或数据库信息。 */
+export interface BakeRequest {
+  id: string;
+  dataUrl: string;
+  annotation: AnnotationJson;
+}
+
+export interface BakeResponse {
+  id: string;
+  ok: boolean;
+  dataUrl?: string;
+  width?: number;
+  height?: number;
+  error?: string;
+}
+
 export interface AppInfo {
   name: string;
   version: string;
@@ -231,6 +348,15 @@ export const IPC = {
   aiJobState: 'ai:jobState',
   aiRunsList: 'ai:runs',
   aiProgressEvent: 'ai:progress',
+  exportPrecheck: 'export:precheck',
+  exportStart: 'export:start',
+  exportCancel: 'export:cancel',
+  exportHistory: 'export:history',
+  exportLocateFile: 'export:locateFile',
+  exportProgressEvent: 'export:progress',
+  bakeReady: 'bake:ready',
+  bakeRequest: 'bake:request',
+  bakeResponse: 'bake:response',
 } as const;
 
 export interface ActionErrorPayload {
@@ -275,6 +401,19 @@ export interface WindowRecipeApi {
     jobState(tutorialId: string): Promise<Result<AiJobProgress | null>>;
     runs(tutorialId?: string): Promise<Result<AiRunRecord[]>>;
     onProgress(callback: (progress: AiJobProgress) => void): () => void;
+  };
+  export: {
+    precheck(tutorialId: string, format: ExportFormat): Promise<Result<PrecheckResult>>;
+    start(input: ExportStartInput): Promise<Result<ExportJobView>>;
+    cancel(jobId: string): Promise<Result<ExportJobView>>;
+    history(tutorialId?: string): Promise<Result<ExportJobView[]>>;
+    locateFile(jobId: string): Promise<Result<{ located: true }>>;
+    onProgress(callback: (progress: ExportProgress) => void): () => void;
+  };
+  bake: {
+    onRequest(callback: (request: BakeRequest) => void): () => void;
+    ready(): void;
+    respond(response: BakeResponse): void;
   };
   samples: {
     list(): Promise<Result<SampleMeta[]>>;

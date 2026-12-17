@@ -7,6 +7,8 @@ export interface DataPaths {
   assetsDir: string;
   tutorialsAssetsDir: string;
   samplesAssetsDir: string;
+  bakedAssetsDir: string;
+  exportsDir: string;
   logsDir: string;
 }
 
@@ -20,6 +22,8 @@ export function buildDataPaths(userDataDir: string): DataPaths {
     assetsDir,
     tutorialsAssetsDir: join(assetsDir, 'tutorials'),
     samplesAssetsDir: join(assetsDir, 'samples'),
+    bakedAssetsDir: join(assetsDir, 'baked'),
+    exportsDir: join(userDataDir, 'exports'),
     logsDir: join(userDataDir, 'logs'),
   };
 }

@@ -7,7 +7,14 @@ import {
   type AiSettingsPatch,
   type AiSettingsView,
   type AppInfo,
+  type BakeRequest,
+  type BakeResponse,
+  type ExportFormat,
+  type ExportJobView,
+  type ExportProgress,
+  type ExportStartInput,
   type HotkeysView,
+  type PrecheckResult,
   type RecordingState,
   type Result,
   type StepContentPatch,
@@ -124,6 +131,23 @@ const api: WindowRecipeApi = {
         Result<AiRunRecord[]>
       >,
     onProgress: (callback) => subscribe<AiJobProgress>(IPC.aiProgressEvent, callback),
+  },
+  export: {
+    precheck: (tutorialId: string, format: ExportFormat) =>
+      ipcRenderer.invoke(IPC.exportPrecheck, tutorialId, format) as Promise<Result<PrecheckResult>>,
+    start: (input: ExportStartInput) =>
+      ipcRenderer.invoke(IPC.exportStart, input) as Promise<Result<ExportJobView>>,
+    cancel: (jobId: string) => ipcRenderer.invoke(IPC.exportCancel, jobId) as Promise<Result<ExportJobView>>,
+    history: (tutorialId?: string) =>
+      ipcRenderer.invoke(IPC.exportHistory, tutorialId) as Promise<Result<ExportJobView[]>>,
+    locateFile: (jobId: string) =>
+      ipcRenderer.invoke(IPC.exportLocateFile, jobId) as Promise<Result<{ located: true }>>,
+    onProgress: (callback) => subscribe<ExportProgress>(IPC.exportProgressEvent, callback),
+  },
+  bake: {
+    onRequest: (callback) => subscribe<BakeRequest>(IPC.bakeRequest, callback),
+    ready: () => ipcRenderer.send(IPC.bakeReady),
+    respond: (response: BakeResponse) => ipcRenderer.send(IPC.bakeResponse, response),
   },
   assets: {
     toUrl: assetUrl,

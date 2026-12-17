@@ -1,12 +1,13 @@
-# WindowRecipe 测试报告（迭代一、迭代二）
+# WindowRecipe 测试报告（迭代一、迭代二、迭代三）
 
-> 阅读说明：§1–§10 是 2026-12-17 下午迭代一收尾时的事实记录，保持原文不回改；**迭代二（编辑器、标注、AI 初稿、状态机）的验证结果与边界见 §11**。两轮范围与结论分开表述，当前完成度以 §11 与 `README.md`、`docs/iterations/iter-2.md` 为准。
+> 阅读说明：§1–§10 是 2026-12-17 下午迭代一收尾时的事实记录，§11 是迭代二（编辑器、标注、AI 初稿、状态机）的验证记录，均保持原文不回改；**迭代三（导出前确定性预检、PDF/HTML/Markdown 导出、降级确认、烘焙、导出历史）的验证结果与边界见 §12**。当前完成度以 §12 与 `README.md`、`docs/iterations/iter-3.md` 为准；更早两轮的未完成项继续保留在对应小节，不因后续迭代而视为已完成。
 
 - 项目：WindowRecipe 桌面操作捕获与 AI 图文教程制作工具
 - 测试日期：2026-12-17
 - 被测版本：1.0.0（迭代一）
 - 环境：Windows 11 x64 开发机；系统显示缩放 150%；Node 24.22.1；Electron 43.10.0；Microsoft Word（仅用于方案文档导出，不参与应用测试）
 - 结论摘要：**自动化验证通过（单测 46 项、E2E 37 项断言、现场彩排 38/38 断言）；安装包构建/安装/卸载与打包副本冒烟通过；性能基准达标（点击→落盘 P95 414.03 ms、钩子回调 P99 ≤ 0.28 ms）；已安装副本在默认用户数据目录、全新应用状态下复跑彩排 38/38；公开 GitHub 仓库 [atop49/windowrecipe](https://github.com/atop49/windowrecipe) 已建立（`main` 分支、附注标签 `iter-1-recording`），完整历史含迭代一功能、文档与收尾提交。尚未完成的是需要本人或外部条件的项：5 分钟人工口述彩排（执行单与口播稿已备）、干净 Windows 账户/虚拟机或第二台机器复验，以及迭代二/三后续历史；不能视为最终验收。**
+- 迭代三补充结论（2026-12-17 19:10 后）：单测 **97 项 / 7 个文件**、主 E2E **42 项**、AI E2E **25 项**、导出 E2E **38 项**（开发版与打包版）、打包版彩排 **43/43** 断言通过；PDF/HTML/Markdown 三种格式在隔离数据目录内真实导出并校验；新安装包 `release/WindowRecipe-1.0.0-x64-setup.exe`（128,663,070 字节）已生成但**未覆盖安装到本机已安装副本，也未重做干净 Windows 账户/VM 验收**；人工口述视频与最终五件套文档定稿仍未完成。详见 §12。
 
 ## 1. 最终验证任务
 
@@ -199,3 +200,60 @@ npm run package
 - 打包版 AI E2E：`$env:WR_E2E_EXE="D:\个人作品\windowrecipe\release\win-unpacked\WindowRecipe.exe"; $env:WR_E2E_OUT="D:\个人作品\windowrecipe\docs\evidence\iter-2\packaged-ai"; npm run test:e2e:ai`。
 - 打包版彩排：`$env:WR_REHEARSAL_ALT_HOTKEYS="1"; $env:WR_REHEARSAL_PORT="9337"; $env:WR_REHEARSAL_EVID="docs/evidence/iter-2/rehearsal"; npm run test:rehearsal`（需先 `npm run package`；ALT 热键用于避开用户已安装实例占用的默认热键）。
 - 真实用户请通过设置页配置 AI；无 Key 时全部功能仍可人工完成与确认。
+
+## 12. 迭代三验证记录（2026-12-17 18:45–19:20）
+
+> 迭代三范围：导出前确定性预检、指纹与过期保护、PDF / HTML / Markdown 导出、共享渲染器标注与马赛克烘焙、Markdown 降级逐项确认、导出记录与定位、PDF 分页；不包含真实外部 AI 供应商验收、多显示器/长时压力、全新 Windows 账户/VM 验收。所有测试均在隔离临时数据目录或 `win-unpacked` 中执行，未操作用户日常数据。
+
+### 12.1 自动化与构建结果
+
+| 项目 | 结果 | 证据 |
+| --- | --- | --- |
+| 格式 / 静态检查 | 改动与新增文件经 Prettier 格式化；`npm run typecheck`、`npm run lint`、`npm run format:check`、`npm run verify` 通过 | 终端输出 |
+| 单元测试 | **97 项通过 / 7 个文件**：shared 19、iteration2 规则 17、aiClient 11、db 7、recording 20、**export-rules 15**、**export-service 8** | `npm test` |
+| 主 E2E（开发版） | **42 项断言通过**；修正脚本仍读取旧 `context.windowTitle` 的断言为 `context.window.title` 后通过（产品逻辑正确） | `tests/e2e-artifacts/last-run.json`（已忽略） |
+| AI E2E | **25 项断言通过**（开发版；打包版 AI E2E 仍为 25/25） | `tests/e2e-artifacts/ai-last-run.json`、`docs/evidence/iter-2/packaged-ai/` |
+| 导出 E2E（开发版） | `npm run test:e2e:export` **38 项断言通过**，0 页面错误 | `tests/e2e-artifacts/export-01-precheck-blocked.png`、`export-02-md-confirm.png`、`export-03-export-done.png`、`export-last-run.json`；副本 `docs/evidence/iter-3/export-e2e/` |
+| 导出 E2E（打包版） | `WR_E2E_EXE=release/win-unpacked/WindowRecipe.exe` **38 项断言通过**（19:13:50–19:13:56，用时约 5.3 s） | `docs/evidence/iter-3/packaged-export/`（3 张 PNG + `export-last-run.json`，`packaged:true`） |
+| 打包 | `npm run package` 退出码 0；`release/WindowRecipe-1.0.0-x64-setup.exe` **128,663,070 字节**，2026-12-17 19:13:40 生成，SHA-256 `EE160F240F99DAECFB9A9FA4CEF8A2DE997B4AFD0B449F55D917FEA766EE7B5E`（未签名） | 打包日志（后台任务 `pwsh-00d68255e3ff4199` 输出） |
+| 打包版彩排（备用热键） | **43/43 断言通过**，34,974 ms；热键响应 开始 31 / 暂停 21 / 继续 17 / 停止 40 ms；录制中内存均值 601.6 MB、CPU 原始均值 30%（32 逻辑核折算约 0.9% 整机）、空闲 746.2 MB | `docs/evidence/iter-3/rehearsal/`（`rehearsal-result.json` + 00–09 PNG） |
+
+### 12.2 本次实测覆盖的功能
+
+- **确定性预检**：在导出对话框打开/切换格式/手动刷新时由主进程重新读取数据库并计算。预检结果含阻塞项、警告/提示、Markdown 降级清单与指纹；四类阻断（缺截图/截图不可读、缺标题/缺描述、未确认、敏感未自查或“已打码”但无有效遮挡，“无敏感信息”但存在遮挡）在 UI 与导出接口均能阻止导出；`EXP_PRECHECK_BLOCKED` 带问题列表；`EXP_PRECHECK_STALE` 在预检后数据/截图变化时拒绝用旧指纹导出；问题项可“定位步骤”。
+- **PDF**：由 Electron `printToPDF` 真实打印，A4 分页（8 步示例输出 **8 页**），页眉/页脚（页码“第 N / 8 页”）、加粗、颜色、高亮、上标引用 `[1]`、文末批注框、烘焙后的矩形/箭头/文字标注与马赛克均保留。开发版样本 `配置 Python 开发环境-20261217-1903.pdf` 973,481 字节；E2E 导出 973,483 字节；文件头 `%PDF-`。人工抽查第 1、4、7 页（`docs/evidence/iter-3/ui/i3-pdf-page-1.png`、`-4.png`、`-7.png`）。文字标注为烘焙位图的一部分，不是可选文本。
+- **HTML**：单文件自包含，`<style>` 内联、无 `<script>`、无外链资源，CSP 为 `default-src 'none'; img-src data:; style-src 'unsafe-inline'`；8 张截图以 base64 PNG 内联（1280×720 均可加载），颜色（如 `#B45309`/`#2563EB`）、高亮 `<mark>`、批注 `[1]` 与批注框保留；不含原始 canvas，文字标注与马赛克已烘焙进图（E2E 断言标注文字“注意：先确认提示符”不在 HTML 中、图片含烘焙结果）。用 Edge 无头渲染 1000px 宽验证布局与样式（截图 `docs/evidence/iter-3/ui/i3-html-step4.png`）。开发版样本 HTML 1,634,452 字节（截图多为 base64，体积较大）。
+- **Markdown**：导出前列出降级项：`MD-COLOR`（步骤 1、5）、`MD-HIGHLIGHT`（步骤 2、3、4、6）、`MD-COMMENT`（步骤 4），需逐项勾选或以“全部确认”确认后才能点击导出；产物为 `.md` + `<同名>.assets/step-NN.png`（8 张烘焙 PNG，含马赛克与标注）；正文保留纯文本/标题层级、加粗、图片相对链接与批注文字（`> **批注 [1]**`）；验证了 `python -m venv .venv`、`**pip install requests**`、`pip freeze &gt; requirements.txt` 等转义/合并正确。**马赛克与图片标注不降级**（仍烘焙为图片），含有效马赛克时 Markdown 不阻断导出——这是对计划“含有效马赛克阻断 Markdown”约束的有意取舍：所有输出格式都不泄露已打码区域，Markdown 的损失只在版式（颜色/高亮/批注锚点），故纳入逐项确认而非阻断；须在作品说明与安全说明中如实说明。
+- **导出记录与并发限制**：`export_jobs` 记录 `pending/running/completed/failed/cancelled`（迁移 v3 重建约束以支持 cancelled）、格式、路径、警告 JSON、错误码、起止时间；历史 API 最多返回最近 50 条，UI 列出成功/失败/取消及警告数，并可“定位文件”（主进程 `shell.showItemInFolder`）。同一教程正在导出时不允许再次启动（返回 `VALIDATION_FAILED`），导出任务经内部队列顺序执行；重复内容导出自动生成 `-2`、`-3` 文件名，不覆盖旧文件。
+- **文件名与路径**：默认输出到 `<用户数据目录>/exports/`（例如 `%APPDATA%\windowrecipe\exports`，测试为临时目录），名称为 `{安全化教程标题}-{yyyyMMdd-HHmm}`；非法字符替换为空格、截断到 60 个码点、Windows 保留名（CON/PRN/AUX/NUL/COM1…）兜底“未命名教程”；最长路径超限时缩短基础名重试；`.tmp` 临时文件/目录写入后原子改名，失败清理，不留下半成品；PDF/HTML 写到根目录，Markdown 写 `.md` 与 `.assets/` 目录。
+- **安全与数据边界**：导出在主进程重新预检并重新烘焙，不信任前端传入的文件路径；HTML/Markdown 文本经过转义（`<script>` 等不会原样注入）；导出产物只含烘焙后 PNG 与文本，不携带 API Key、原始未打码截图；`tutorials.last_export_at` 仅在成功时更新；导出不改变步骤 revision/确认与来源。
+- **编辑器入口**：编辑器顶部“预检与导出”打开对话框；导出前会先等待未保存改动写入，存在冲突/保存失败时禁止导出并提示；预检/导出/降级确认/导出中/完成/失败/取消/记录列表状态均有对应 UI（截图 `docs/evidence/iter-3/ui/`：`i3-02-export-pdf-precheck.png`、`i3-03-export-pdf-done.png`、`i3-04-export-md-confirm.png`、`i3-05-export-all-done.png`、`i3-06-export-md-fixed.png`）。
+
+### 12.3 开发过程中修复的问题
+
+1. `readPngSize` 原先只读 IHDR 就接受图片，无法发现被截断的 PNG；现校验 PNG 签名、最小长度并定位完整 IEND 块（`tests/unit/export-rules.test.ts` 覆盖）。
+2. `sanitizeExportBase` 对 Windows 保留名（如 `CON.mp4`）未识别；现检查去扩展名后的主名。
+3. Markdown 转义过度导致 `python -m venv .venv` 被写成 `python \-m venv \.venv`、相邻同格式片段被拆成 `**pip install ****requests**`；已改为按需转义、先转义 `&` 再转换 `<`/`>` 为实体、合并相邻相同 mark 的文本节点，并在 UI 以修复后的构建重新导出、逐行核验。
+4. 测试脚本问题（非产品缺陷）：导出一轮中把“HTML 中应出现标注文字”作为必含项（实际标注已烘焙进图，HTML 文本不应出现）、颜色/高亮文本节点有加粗而无法整段匹配（改查 `style`/`<mark>`）、`locateFile` 在断言中真实调用会打开资源管理器（改为检查“定位文件”按钮可用，定位 API 由单测覆盖）；主 E2E 中窗口切换上下文仍按旧字段读取；彩排脚本原先硬性要求“共 3 步 / 共 2 步”，而录制开始时若前台不是靶机会先记录一个 `window_switch` 上下文步骤——现改为按“实际操作步骤 3 个（连点合并、点击输入、手动补一步）”断言，打包版彩排因此 **43/43** 通过（`window_switch` 上下文步骤有真实截图并被保留）。
+5. 导出服务 / 运行时曾修复类型错误（`newId('exp')` 前缀须在 `IdPrefix` 中、未使用导入、`statSync` 等）；`tsc` 已通过。
+
+### 12.4 边界与未验证项（不得略过）
+
+1. **未覆盖安装到用户当前已安装副本**：本机仍运行迭代二/更早的安装版（用户环境，未动）；当前新安装包位于 `release/WindowRecipe-1.0.0-x64-setup.exe`，打包版验证使用 `release/win-unpacked/` 与 `WR_E2E_EXE`。迭代三未执行安装→默认数据目录→卸载的完整干净验收；迭代一“干净应用状态 38/38”仍是旧包历史证据。
+2. **未重做全新 Windows 测试账户/VM**；`npm run package` 的静默安装、SmartScreen 弹窗文案目视、卸载残留检查等仍以迭代一记录为准，不代表新包已验证。
+3. **真实外部 AI 供应商仍未验收**；导出/预检本轮未改 AI 逻辑，相关边界沿用 §11。
+4. **没有另存为/覆盖确认对话框**：导出统一写入 `<用户数据目录>/exports/`，同名自动加后缀，不覆盖已有文件；这是与开发方案中“另存为并可确认覆盖”的偏差，优点是确定、可测、不会覆盖原文件与既有成品。
+5. **Markdown 降级口径偏差**：见 12.2，含有效马赛克时 Markdown 不阻断（烘焙进 PNG 并保留），仅颜色/高亮/批注锚点需确认；HTML/PDF 始终烘焙马赛克。该取舍需在最终文档明确，评审如要求“含马赛克阻断 Markdown”，可配置/改为阻断。
+6. PDF 由 Chromium 打印引擎生成，无法对每页做像素级自动化断言；已做结构断言（文件头、页数、文本与图像存在）与人工抽查 3 页截图；未做打印对话框、彩色打印耗材等实机打印验证。HTML 只在 Edge（Chromium）验证，未在 Firefox/Safari/移动端逐像素验证（CSP 禁止脚本，理论上无交互）。
+7. 单次导出仅限一个任务；未测超大教程（>50 步 / >100 MB 图片）、低磁盘空间/断电、导出期间关闭窗口、移动/删除已有导出文件后的定位失败提示（代码有处理但未逐一自动化）。
+8. 作者本人 3 分钟演示视频（含实际口述/操作演示）、5 分钟人工彩排、最终作品说明文档与 AI 使用说明定稿仍未完成；脚本草稿不能替代真人视频与签字记录。
+
+### 12.5 复现方式
+
+- 常规：`npm run verify` → `npm test` → `npm run build` → `npm run test:e2e` → `npm run test:e2e:ai` → `npm run test:e2e:export`（后四个均可独立，需先构建；E2E 各自使用临时数据目录，AI E2E 自动起 mock 服务）。
+- 打包版导出 E2E：先 `npm run package`，再
+  `$env:WR_E2E_EXE="D:\个人作品\windowrecipe\release\win-unpacked\WindowRecipe.exe"; $env:WR_E2E_OUT="D:\个人作品\windowrecipe\docs\evidence\iter-3\packaged-export"; npm run test:e2e:export`
+- 打包版彩排（本机已有安装版占用默认热键时）：先创建证据目录，再
+  `$env:WR_REHEARSAL_EXE="D:\个人作品\windowrecipe\release\win-unpacked\WindowRecipe.exe"; $env:WR_REHEARSAL_ALT_HOTKEYS="1"; $env:WR_REHEARSAL_PORT="9338"; $env:WR_REHEARSAL_EVID="docs/evidence/iter-3/rehearsal"; npm run test:rehearsal`
+- 示例导出产物（开发版样本，含修复后的 Markdown）：`docs/evidence/iter-3/examples/`（PDF 973,481 B、HTML 1,634,452 B、MD 1,916 B 及其 `.assets/` 8 张 PNG）。
+- 打包版导出 E2E 证据摘要：`docs/evidence/iter-3/packaged-export/export-last-run.json`（38 passed、`packaged:true`、exports：`exp_2mxf0by3x854` PDF 973,483 B、`exp_et7geg64enfg` MD 1,932 B、`exp_6qfb4awrrh62` HTML 1,634,452 B）。

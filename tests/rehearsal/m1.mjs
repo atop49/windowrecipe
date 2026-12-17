@@ -411,7 +411,7 @@ try {
     check('输入摘要来源为 ascii 兜底', found.context.inputKind === 'ascii', String(found.context.inputKind));
     check(
       '输入已附着到点击步骤（不是独立步骤）',
-      found.actionType === 'click' && all.length === 2,
+      found.actionType === 'click' && all.filter((x) => x.actionType === 'click').length === 2,
       JSON.stringify(all.map((x) => x.title)),
     );
     check('输入步骤有真实截图', Boolean(found.screenshotPath));
@@ -478,7 +478,10 @@ try {
       Boolean(found && found.screenshotPath),
       JSON.stringify(all?.map((x) => ({ a: x.actionType, shot: Boolean(x.screenshotPath) }))),
     );
-    check('补一步后共 3 个步骤', all.length === 3, String(all.length));
+    // 录制开始时若前台窗口不是靶机，会先记录一个 window_switch 上下文步骤；
+    // 这里只统计实际操作步骤（连点合并 + 点击输入 + 手动补一步 = 3）。
+    const opCount = all.filter((x) => x.actionType !== 'window_switch').length;
+    check('补一步后共 3 个操作步骤', opCount === 3, String(opCount));
     await screenshot(hud, hudCdp, '04-hud-after-manual-step.png');
     results.manualStep = { title: found.title, screenshotPath: found.screenshotPath, stepCount: all.length };
   });
@@ -532,7 +535,8 @@ try {
     // tutorials.get 返回 { tutorial, steps }，不是扁平的 TutorialDetail。
     const t = r.value.tutorial;
     const steps = r.value.steps;
-    check('最终教程共 3 步', steps.length === 3, String(steps.length));
+    const opSteps = steps.filter((x) => x.actionType !== 'window_switch');
+    check('最终教程共 3 个操作步骤', opSteps.length === 3, String(opSteps.length));
     for (const s of steps) {
       const abs = path.join(DATA, 'assets', s.screenshotPath || 'missing');
       check(

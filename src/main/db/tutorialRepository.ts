@@ -136,4 +136,11 @@ export class TutorialRepository {
   touch(id: string, now: number): void {
     this.db.prepare('UPDATE tutorials SET updated_at = ? WHERE id = ?').run(now, id);
   }
+
+  /** 导出成功后只记录最近导出时间，不把教程正文标记为“被人工修改”。 */
+  markExported(id: string, now: number): void {
+    this.db
+      .prepare('UPDATE tutorials SET last_export_at = ? WHERE id = ? AND deleted_at IS NULL')
+      .run(now, id);
+  }
 }

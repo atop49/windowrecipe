@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronUp,
+  Download,
   FileText,
   GripVertical,
   History,
@@ -39,6 +40,7 @@ import {
 } from '../lib/format';
 import { ErrorBanner, LoadingBlock, NoticeBanner, Spinner } from './Bits';
 import { Modal } from './Modal';
+import { ExportDialog } from './ExportDialog';
 import { RichTextEditor, type SelectionInfo } from './RichTextEditor';
 import { AnnotationEditor } from './AnnotationEditor';
 
@@ -194,6 +196,7 @@ export function EditorPage(): ReactNode {
 
   const [splitOpen, setSplitOpen] = useState(false);
   const [splitOffset, setSplitOffset] = useState(0);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -523,6 +526,25 @@ export function EditorPage(): ReactNode {
       return null;
     }
     return stepsRef.current;
+  }
+
+  async function openExportDialog(): Promise<void> {
+    if (busy !== null || editingLocked) return;
+    setError(null);
+    const allowed = await withCleanDraft();
+    if (!allowed) return;
+    setExportOpen(true);
+  }
+
+  async function ensureExportable(): Promise<boolean> {
+    if (busy !== null || editingLocked) return false;
+    await flushSave();
+    return !dirtyRef.current && !conflictRef.current && !saveFailedRef.current;
+  }
+
+  function locateExportStep(stepId: string): void {
+    setExportOpen(false);
+    void selectStep(stepId);
   }
 
   async function selectStep(id: string): Promise<void> {
@@ -1179,6 +1201,17 @@ export function EditorPage(): ReactNode {
           </button>
           <button
             type="button"
+            className="btn soft small"
+            onClick={() => void openExportDialog()}
+            disabled={busy !== null || editingLocked}
+            title="重新读取已保存的教程并做导出前确定性检查；支持 PDF、HTML 与 Markdown。"
+            data-testid="open-export"
+          >
+            <Download size={14} aria-hidden="true" />
+            预检与导出
+          </button>
+          <button
+            type="button"
             className="btn primary small"
             onClick={() => void confirmSelected()}
             disabled={
@@ -1740,6 +1773,14 @@ export function EditorPage(): ReactNode {
           <p>图片、标注、敏感自查状态与步骤顺序都不会被这次操作改动。</p>
         </div>
       </Modal>
+
+      <ExportDialog
+        open={exportOpen}
+        tutorialId={tutorialId}
+        onClose={() => setExportOpen(false)}
+        onLocateStep={locateExportStep}
+        onBeforeStart={ensureExportable}
+      />
 
       <Modal
         open={splitOpen}

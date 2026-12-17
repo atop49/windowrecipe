@@ -1,0 +1,390 @@
+{
+  "startedAt": "2026-12-17T11:15:11.369Z",
+  "phases": {
+    "加载示例": {
+      "ok": true,
+      "ms": 418
+    },
+    "注册备用全局热键": {
+      "ok": true,
+      "ms": 8
+    },
+    "热键开始录制": {
+      "ok": true,
+      "ms": 2447
+    },
+    "点击合并（同区域 3 连点）": {
+      "ok": true,
+      "ms": 1697
+    },
+    "输入汇总（hello world）": {
+      "ok": true,
+      "ms": 3316
+    },
+    "暂停录制": {
+      "ok": true,
+      "ms": 2270
+    },
+    "暂停期间事件被忽略": {
+      "ok": true,
+      "ms": 3
+    },
+    "继续录制": {
+      "ok": true,
+      "ms": 400
+    },
+    "补一步（手动步骤）": {
+      "ok": true,
+      "ms": 259
+    },
+    "录制中资源采样": {
+      "ok": true,
+      "ms": 4946
+    },
+    "热键停止录制": {
+      "ok": true,
+      "ms": 2434
+    },
+    "停止后自动进入编辑器并校验步骤": {
+      "ok": true,
+      "ms": 869
+    },
+    "返回教程库不自动跳回": {
+      "ok": true,
+      "ms": 1973
+    },
+    "回收站：移入并恢复": {
+      "ok": true,
+      "ms": 3957
+    },
+    "回收站：再次移入并彻底删除": {
+      "ok": true,
+      "ms": 3277
+    },
+    "空闲资源采样": {
+      "ok": true,
+      "ms": 756
+    }
+  },
+  "assertions": [
+    {
+      "name": "被测应用调试端口就绪",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "主窗口已加载",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "空库初始状态",
+      "ok": true,
+      "detail": "W\nWindowRecipe\n桌面图文教程工作台\n教程库\n回收站\n快捷键\n录制你的操作\nCtrl\n+\nAlt\n+\nR\n\n开始或停止录制。录制时窗口会隐藏，点击自"
+    },
+    {
+      "name": "两个示例教程已加载",
+      "ok": true,
+      "detail": "[\"批量重命名实验报告\",\"配置 Python 开发环境\"]"
+    },
+    {
+      "name": "测试窗口句柄有效",
+      "ok": true,
+      "detail": "4916976"
+    },
+    {
+      "name": "测试窗口矩形有效",
+      "ok": true,
+      "detail": "180,210,1413,993"
+    },
+    {
+      "name": "Control+Alt+Shift+F9 已注册",
+      "ok": true,
+      "detail": "\"\""
+    },
+    {
+      "name": "Control+Alt+Shift+F10 已注册",
+      "ok": true,
+      "detail": "\"\""
+    },
+    {
+      "name": "Control+Alt+Shift+F11 已注册",
+      "ok": true,
+      "detail": "\"\""
+    },
+    {
+      "name": "Ctrl+Alt+Shift+F9 进入 recording",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "HUD 页面存在",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "录制已开始并生成草稿 id",
+      "ok": true,
+      "detail": "{\"status\":\"recording\",\"sessionId\":\"ses_fxjjstaijej1\",\"tutorialId\":\"tut_z7gee9n3v5km\",\"elapsedMs\":842,\"stepCount\":0,\"manualMode\":false,\"warning\":null,\"lastFinishedTutorialId\":null}"
+    },
+    {
+      "name": "3 次连点合并为一个点击步骤",
+      "ok": true,
+      "detail": "[\"切换到「WindowRecipe 输入测试目标」\",\"连续点击「WindowRecipe 输入测试目标」3 次\"]"
+    },
+    {
+      "name": "合并步骤记录了 3 次点击",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "合并步骤有真实截图",
+      "ok": true,
+      "detail": "tutorials/tut_z7gee9n3v5km/stp_8537z01syssr.png"
+    },
+    {
+      "name": "真实键盘输入已发送",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "出现输入摘要 hello world",
+      "ok": true,
+      "detail": "[{\"title\":\"切换到「WindowRecipe 输入测试目标」\"},{\"title\":\"连续点击「WindowRecipe 输入测试目标」3 次\"},{\"title\":\"点击「WindowRecipe 输入测试目标」，输入「hello world」\",\"s\":\"hello world\",\"kind\":\"ascii\"}]"
+    },
+    {
+      "name": "输入摘要来源为 ascii 兜底",
+      "ok": true,
+      "detail": "ascii"
+    },
+    {
+      "name": "输入已附着到点击步骤（不是独立步骤）",
+      "ok": true,
+      "detail": "[\"切换到「WindowRecipe 输入测试目标」\",\"连续点击「WindowRecipe 输入测试目标」3 次\",\"点击「WindowRecipe 输入测试目标」，输入「hello world」\"]"
+    },
+    {
+      "name": "输入步骤有真实截图",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Ctrl+Alt+Shift+F11 进入 paused",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "暂停期间点击未生成新步骤",
+      "ok": true,
+      "detail": "3 -> 3"
+    },
+    {
+      "name": "再次 Ctrl+Alt+Shift+F11 返回 recording",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "新增手动步骤且带真实截图",
+      "ok": true,
+      "detail": "[{\"a\":\"window_switch\",\"shot\":true},{\"a\":\"click\",\"shot\":true},{\"a\":\"click\",\"shot\":true},{\"a\":\"manual\",\"shot\":true}]"
+    },
+    {
+      "name": "补一步后共 3 个操作步骤",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "name": "采集到 3 个资源样本",
+      "ok": true,
+      "detail": "[{\"memBytes\":632254464,\"cpuRaw\":27},{\"memBytes\":630022144,\"cpuRaw\":27},{\"memBytes\":630140928,\"cpuRaw\":36}]"
+    },
+    {
+      "name": "Ctrl+Alt+Shift+F10 回到 idle",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "停止后自动跳转到新教程编辑器",
+      "ok": true,
+      "detail": "file:///D:/%E4%B8%AA%E4%BA%BA%E4%BD%9C%E5%93%81/windowrecipe/release/win-unpacked/resources/app.asar/out/renderer/index.html#/editor/tut_z7gee9n3v5km"
+    },
+    {
+      "name": "迭代二编辑器（Tiptap 正文 + 标注画布）已加载",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "最终教程共 3 个操作步骤",
+      "ok": true,
+      "detail": "3"
+    },
+    {
+      "name": "步骤「切换到「WindowRecipe 输入测试目标」」截图文件存在且非空",
+      "ok": true,
+      "detail": "D:\\个人作品\\windowrecipe\\_work\\rehearsal-data\\assets\\tutorials\\tut_z7gee9n3v5km\\stp_4z340pklykm5.png"
+    },
+    {
+      "name": "步骤「连续点击「WindowRecipe 输入测试目标」3 次」截图文件存在且非空",
+      "ok": true,
+      "detail": "D:\\个人作品\\windowrecipe\\_work\\rehearsal-data\\assets\\tutorials\\tut_z7gee9n3v5km\\stp_8537z01syssr.png"
+    },
+    {
+      "name": "步骤「点击「WindowRecipe 输入测试目标」，输入「hello world」」截图文件存在且非空",
+      "ok": true,
+      "detail": "D:\\个人作品\\windowrecipe\\_work\\rehearsal-data\\assets\\tutorials\\tut_z7gee9n3v5km\\stp_uxnlwxsura70.png"
+    },
+    {
+      "name": "步骤「手动补录」截图文件存在且非空",
+      "ok": true,
+      "detail": "D:\\个人作品\\windowrecipe\\_work\\rehearsal-data\\assets\\tutorials\\tut_z7gee9n3v5km\\stp_68b0pdhf5g2u.png"
+    },
+    {
+      "name": "返回后停留在教程库",
+      "ok": true,
+      "detail": "file:///D:/%E4%B8%AA%E4%BA%BA%E4%BD%9C%E5%93%81/windowrecipe/release/win-unpacked/resources/app.asar/out/renderer/index.html#/ -> file:///D:/%E4%B8%AA%E4%BA%BA%E4%BD%9C%E5%93%81/windowrecipe/release/win-unpacked/resources/app.asar/out/renderer/index.html#/"
+    },
+    {
+      "name": "已取得录制教程标题（用于回收站断言）",
+      "ok": true,
+      "detail": "录制教程 · 2026-12-17 19:15"
+    },
+    {
+      "name": "回收站前教程库不再显示录制教程",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "回收站中可见录制教程",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "恢复后回收站不再有该教程",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "教程库重新出现录制教程",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "彻底删除后回收站不再有该教程",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "教程库只剩两个示例",
+      "ok": true,
+      "detail": "[\"批量重命名实验报告\",\"配置 Python 开发环境\"]"
+    },
+    {
+      "name": "采集到空闲样本",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "metrics": {
+    "hotkeyStartMs": 31,
+    "hotkeyPauseMs": 21,
+    "hotkeyResumeMs": 17,
+    "recording": {
+      "samples": [
+        {
+          "memBytes": 632254464,
+          "cpuRaw": 27
+        },
+        {
+          "memBytes": 630022144,
+          "cpuRaw": 27
+        },
+        {
+          "memBytes": 630140928,
+          "cpuRaw": 36
+        }
+      ],
+      "avgMemMB": 601.6,
+      "avgCpuRawPercent": 30,
+      "logicalCores": 32,
+      "avgCpuMachinePercent": 0.9
+    },
+    "hotkeyStopMs": 40,
+    "idleMemMB": 746.2
+  },
+  "errors": [],
+  "environment": {
+    "windowRect": [
+      180,
+      210,
+      1413,
+      993
+    ],
+    "targetHwnd": 4916976,
+    "app": "D:\\个人作品\\windowrecipe\\release\\win-unpacked\\WindowRecipe.exe",
+    "pageUrl": "file:///D:/%E4%B8%AA%E4%BA%BA%E4%BD%9C%E5%93%81/windowrecipe/release/win-unpacked/resources/app.asar/out/renderer/index.html",
+    "dataDir": "D:\\个人作品\\windowrecipe\\_work\\rehearsal-data",
+    "dataDirMode": "isolated-override",
+    "debugPort": 9338,
+    "hotkeys": "alternative:Control+Alt+Shift+F9/F10/F11"
+  },
+  "mergeStep": {
+    "title": "连续点击「WindowRecipe 输入测试目标」3 次",
+    "clickCount": 3,
+    "screenshotPath": "tutorials/tut_z7gee9n3v5km/stp_8537z01syssr.png"
+  },
+  "inputStep": {
+    "title": "点击「WindowRecipe 输入测试目标」，输入「hello world」",
+    "inputSummary": "hello world",
+    "inputKind": "ascii",
+    "stepCount": 3
+  },
+  "manualStep": {
+    "title": "手动补录",
+    "screenshotPath": "tutorials/tut_z7gee9n3v5km/stp_68b0pdhf5g2u.png",
+    "stepCount": 4
+  },
+  "tutorial": {
+    "id": "tut_z7gee9n3v5km",
+    "title": "录制教程 · 2026-12-17 19:15",
+    "steps": [
+      {
+        "order": 1,
+        "action": "window_switch",
+        "title": "切换到「WindowRecipe 输入测试目标」",
+        "text": "切换到「WindowRecipe 输入测试目标」继续操作。",
+        "clickCount": null,
+        "inputSummary": null,
+        "screenshotPath": "tutorials/tut_z7gee9n3v5km/stp_4z340pklykm5.png"
+      },
+      {
+        "order": 2,
+        "action": "click",
+        "title": "连续点击「WindowRecipe 输入测试目标」3 次",
+        "text": "在「WindowRecipe 输入测试目标」中连续点击「WindowRecipe 输入测试目标」区域 3 次。",
+        "clickCount": 3,
+        "inputSummary": null,
+        "screenshotPath": "tutorials/tut_z7gee9n3v5km/stp_8537z01syssr.png"
+      },
+      {
+        "order": 3,
+        "action": "click",
+        "title": "点击「WindowRecipe 输入测试目标」，输入「hello world」",
+        "text": "在「WindowRecipe 输入测试目标」中点击「WindowRecipe 输入测试目标」区域。 在「WindowRecipe 输入测试目标」中输入「hello world」。",
+        "clickCount": 1,
+        "inputSummary": "hello world",
+        "screenshotPath": "tutorials/tut_z7gee9n3v5km/stp_uxnlwxsura70.png"
+      },
+      {
+        "order": 4,
+        "action": "manual",
+        "title": "手动补录",
+        "text": "手动补录：手动补录。",
+        "clickCount": null,
+        "inputSummary": null,
+        "screenshotPath": "tutorials/tut_z7gee9n3v5km/stp_68b0pdhf5g2u.png"
+      }
+    ]
+  },
+  "finishedAt": "2026-12-17T11:15:46.343Z",
+  "totalMs": 34974,
+  "ok": true
+}

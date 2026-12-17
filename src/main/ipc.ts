@@ -10,9 +10,11 @@ import type { StepService } from './services/stepService';
 import type { AiDraftService } from './services/ai/aiDraftService';
 import type { AiSettingsService } from './services/ai/aiSettingsService';
 import type { AiRunRepository } from './db/aiRunRepository';
+import type { ExportService } from './services/export/exportService';
 import { PURGE_CONFIRMATION, TUTORIAL_ID_RE, type TutorialService } from './services/tutorialService';
 import type {
   AiSettingsPatch,
+  ExportStartInput,
   StepContentPatch,
   StepMergeInput,
   StepReplaceScreenshotInput,
@@ -28,6 +30,7 @@ export interface IpcDependencies {
   ai: AiDraftService;
   aiSettings: AiSettingsService;
   aiRuns: AiRunRepository;
+  export: ExportService;
 }
 
 const idSchema = z.string().regex(TUTORIAL_ID_RE, '教程编号格式不正确');
@@ -97,6 +100,19 @@ const aiRunsListSchema = z
   .object({ tutorialId: z.string().regex(TUTORIAL_ID_RE).optional() })
   .strict()
   .optional();
+const exportFormatSchema = z.enum(['pdf', 'html', 'md']);
+const exportStartSchema = z
+  .object({
+    tutorialId: z.string().regex(TUTORIAL_ID_RE),
+    format: exportFormatSchema,
+    fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+    acceptedDegradations: z
+      .array(z.enum(['MD-COLOR', 'MD-HIGHLIGHT', 'MD-COMMENT']))
+      .max(3)
+      .optional(),
+  })
+  .strict();
+const exportJobIdSchema = z.string().regex(/^exp_[a-z0-9]{12}$/, '导出记录编号格式不正确');
 
 const listInputSchema = z
   .object({
@@ -264,6 +280,28 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IPC.aiRunsList, (input) => {
     const parsed = parseWith(aiRunsListSchema, input, '查询条件');
     return deps.aiRuns.listRecent(parsed?.tutorialId);
+  });
+
+  // ---------- 导出预检 / 任务 ----------
+  handle(IPC.exportPrecheck, (tutorialId, format) =>
+    deps.export.precheck(
+      parseWith(idSchema, tutorialId, '教程编号'),
+      parseWith(exportFormatSchema, format, '导出格式'),
+    ),
+  );
+  handle(IPC.exportStart, (input) =>
+    deps.export.start(parseWith(exportStartSchema, input, '导出参数') as ExportStartInput),
+  );
+  handle(IPC.exportCancel, (jobId) =>
+    deps.export.cancel(parseWith(exportJobIdSchema, jobId, '导出记录编号')),
+  );
+  handle(IPC.exportHistory, (tutorialId) => {
+    if (tutorialId === undefined || tutorialId === null) return deps.export.history();
+    return deps.export.history(parseWith(idSchema, tutorialId, '教程编号'));
+  });
+  handle(IPC.exportLocateFile, (jobId) => {
+    deps.export.locateFile(parseWith(exportJobIdSchema, jobId, '导出记录编号'));
+    return { located: true as const };
   });
 }
 

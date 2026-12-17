@@ -1,4 +1,15 @@
-import { app, BrowserWindow, Menu, Tray, nativeImage, dialog, protocol, session, screen } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  Menu,
+  Tray,
+  nativeImage,
+  dialog,
+  protocol,
+  session,
+  screen,
+  shell,
+} from 'electron';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { buildDataPaths, resolveAssetPath, type DataPaths } from './paths';
@@ -7,6 +18,7 @@ import { SessionRepository } from './db/sessionRepository';
 import { StepRepository } from './db/stepRepository';
 import { TutorialRepository } from './db/tutorialRepository';
 import { AiRunRepository } from './db/aiRunRepository';
+import { ExportJobRepository } from './db/exportJobRepository';
 import { RecordingController } from './recording/controller';
 import { perfRecorder } from './recording/perf';
 import { WindowsAdapter } from './recording/windowsAdapter';
@@ -17,6 +29,9 @@ import { StepService } from './services/stepService';
 import { AiClient } from './services/ai/aiClient';
 import { AiSettingsService } from './services/ai/aiSettingsService';
 import { AiDraftService } from './services/ai/aiDraftService';
+import { PrecheckService } from './services/export/precheckService';
+import { ExportService } from './services/export/exportService';
+import { ElectronBaker, ElectronPdfRenderer } from './services/export/electronExportRuntime';
 import { SettingsStore } from './settings';
 import { registerIpc } from './ipc';
 import { APP_ID, APP_NAME, DEFAULT_HOTKEYS, type HotkeyAction } from '../shared/constants';
@@ -53,6 +68,7 @@ let controller: RecordingController | null = null;
 let adapter: WindowsAdapter | null = null;
 let hotkeyService: HotkeyService | null = null;
 let aiDraftService: AiDraftService | null = null;
+let exportService: ExportService | null = null;
 let lastAutoAiTutorialId: string | null = null;
 let recordingUiActive = false;
 let isQuitting = false;
@@ -380,6 +396,11 @@ async function quitApplication(): Promise<void> {
   }
   perfRecorder.stop();
   aiDraftService?.cancelAll();
+  try {
+    await exportService?.dispose();
+  } catch (error) {
+    console.error('[WindowRecipe] failed to dispose export service during quit:', error);
+  }
   isQuitting = true;
   try {
     hotkeyService?.dispose();
@@ -421,6 +442,8 @@ async function bootstrap(): Promise<void> {
     paths.assetsDir,
     paths.tutorialsAssetsDir,
     paths.samplesAssetsDir,
+    paths.bakedAssetsDir,
+    paths.exportsDir,
     paths.backupsDir,
     paths.logsDir,
   ]) {
@@ -467,6 +490,28 @@ async function bootstrap(): Promise<void> {
   });
   aiDraft.setEmitter((progress) => broadcast(IPC.aiProgressEvent, progress));
   aiDraftService = aiDraft;
+  const precheckService = new PrecheckService({
+    tutorials: tutorialRepo,
+    steps: stepRepo,
+    paths,
+    isAiRunning: (tutorialId) => aiDraft.getProgress(tutorialId)?.status === 'running',
+  });
+  exportService = new ExportService({
+    precheck: precheckService,
+    jobs: new ExportJobRepository(db),
+    tutorials: tutorialRepo,
+    paths,
+    baker: new ElectronBaker({
+      preloadPath: preloadPath(),
+      loadBakePage: (win) => loadRenderer(win, '/bake'),
+    }),
+    pdf: new ElectronPdfRenderer({
+      loadHtmlFile: (win, filePath) => win.loadFile(filePath),
+    }),
+    locate: (filePath) => shell.showItemInFolder(filePath),
+    emit: (progress) => broadcast(IPC.exportProgressEvent, progress),
+  });
+  exportService.prepare();
   const initialAccelerators = {
     start: settings.get().hotkeys.start || DEFAULT_HOTKEYS.start,
     stop: settings.get().hotkeys.stop || DEFAULT_HOTKEYS.stop,
@@ -509,6 +554,7 @@ async function bootstrap(): Promise<void> {
     ai: aiDraft,
     aiSettings,
     aiRuns,
+    export: exportService,
   });
 
   mainWindow = createMainWindow();

@@ -19,6 +19,7 @@
     "test:watch": "vitest",
     "test:e2e": "node tests/e2e/run-e2e.mjs",
     "test:e2e:ai": "node tests/e2e/run-e2e-ai.mjs",
+    "test:e2e:export": "node tests/e2e/run-e2e-export.mjs",
     "test:rehearsal": "node tests/rehearsal/m1.mjs",
     "perf": "node tests/perf/run-perf.mjs",
     "package:dir": "npm run build && npm run build:uia && electron-builder --win --dir --x64",

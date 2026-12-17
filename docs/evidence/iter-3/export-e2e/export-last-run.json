@@ -1,0 +1,33 @@
+{
+  "startedAt": "2026-12-17T11:10:31.230Z",
+  "finishedAt": "2026-12-17T11:10:36.614Z",
+  "passed": 38,
+  "status": "passed",
+  "packaged": false,
+  "exports": [
+    {
+      "id": "exp_d4z3fv0ttgv3",
+      "format": "pdf",
+      "bytes": 973482,
+      "warnings": 4
+    },
+    {
+      "id": "exp_5t385ijdvjpr",
+      "format": "md",
+      "bytes": 1932,
+      "warnings": 7
+    },
+    {
+      "id": "exp_vzgr9k8vzy1c",
+      "format": "html",
+      "bytes": 1634452,
+      "warnings": 4
+    }
+  ],
+  "artifacts": [
+    "export-01-precheck-blocked.png",
+    "export-02-md-confirm.png",
+    "export-03-export-done.png",
+    "export-error.png"
+  ]
+}
