@@ -1,178 +1,343 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ChevronLeft, FileText, ImageOff, ShieldCheck } from 'lucide-react';
-import { drawAnnotation } from '@shared/render/annotation';
-import type { AnnotationJson, RichTextDoc, RichTextNode, Step } from '@shared/types';
-import { api, errorText, unwrap } from '../api';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronUp,
+  FileText,
+  GripVertical,
+  History,
+  ImageOff,
+  RotateCcw,
+  Save,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import type {
+  AiJobProgress,
+  AiSettingsView,
+  AnnotationJson,
+  RichTextDoc,
+  SensitiveReview,
+  Step,
+  StepRevisionView,
+  Tutorial,
+  TutorialDetail,
+} from '@shared/types';
+import { referencedCommentIds } from '@shared/rules/richTextOps';
+import { api, errorText, isApiError, unwrap } from '../api';
 import {
   actionLabel,
+  formatClock,
   formatFullDate,
   formatRelative,
   sensitiveLabel,
   sourceLabel,
   workflowLabel,
 } from '../lib/format';
-import { EmptyState, ErrorBanner, LoadingBlock, NoticeBanner, Spinner } from './Bits';
+import { ErrorBanner, LoadingBlock, NoticeBanner, Spinner } from './Bits';
+import { Modal } from './Modal';
+import { RichTextEditor, type SelectionInfo } from './RichTextEditor';
+import { AnnotationEditor } from './AnnotationEditor';
 
-interface Loaded {
+interface Draft {
   title: string;
-  summary: string;
-  isSample: boolean;
-  createdAt: number;
-  updatedAt: number;
-  steps: Step[];
+  rich: RichTextDoc;
+  annotation: AnnotationJson;
 }
 
-function RichTextPreview({ doc }: { doc: RichTextDoc }): ReactNode {
-  const paragraphs = doc.content ?? [];
-  const empty = paragraphs.every((paragraph) => !paragraph.content || paragraph.content.length === 0);
-  if (paragraphs.length === 0 || empty) {
-    return <p className="rt-empty">（这一步还没有描述）</p>;
-  }
+type SaveState = 'saved' | 'dirty' | 'saving' | 'error';
+
+const REASON_LABELS: Record<string, string> = {
+  manual_edit: '人工编辑',
+  ai_draft: 'AI 初稿',
+  regenerate: '重新生成',
+  split: '拆分',
+  merge: '合并',
+  rollback: '回滚',
+};
+
+function cloneDraft(step: Step): Draft {
+  return JSON.parse(
+    JSON.stringify({ title: step.title, rich: step.richText, annotation: step.annotation }),
+  ) as Draft;
+}
+
+function sameDraft(a: Draft, b: Draft): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function removeCommentMark(doc: RichTextDoc, commentId: string): RichTextDoc {
+  return {
+    type: 'doc',
+    content: (doc.content ?? []).map((paragraph) => ({
+      type: 'paragraph',
+      content: (paragraph.content ?? []).map((node) => {
+        if (
+          !node.marks ||
+          !node.marks.some((mark) => mark.type === 'comment' && mark.attrs.commentId === commentId)
+        ) {
+          return node;
+        }
+        const marks = node.marks.filter(
+          (mark) => !(mark.type === 'comment' && mark.attrs.commentId === commentId),
+        );
+        return marks.length > 0 ? { ...node, marks } : { type: 'text' as const, text: node.text };
+      }),
+    })),
+  };
+}
+
+function draftPlainText(draft: Draft): string {
+  return (draft.rich.content ?? [])
+    .map((paragraph) => (paragraph.content ?? []).map((node) => node.text).join(''))
+    .join('\n');
+}
+
+function AiProgressBanner({
+  job,
+  onCancel,
+  onDismiss,
+  cancelling,
+}: {
+  job: AiJobProgress;
+  onCancel: () => void;
+  onDismiss: () => void;
+  cancelling: boolean;
+}): ReactNode {
+  const running = job.status === 'running';
+  const percent = job.total > 0 ? Math.min(100, Math.round((job.done / job.total) * 100)) : 0;
+  const title =
+    job.phase === 'cover'
+      ? 'AI 正在生成教程标题与简介'
+      : job.phase === 'regenerate'
+        ? 'AI 正在重新生成本步'
+        : running
+          ? 'AI 正在生成初稿'
+          : job.status === 'completed'
+            ? 'AI 初稿已完成'
+            : job.status === 'cancelled'
+              ? 'AI 任务已取消'
+              : job.status === 'fallback'
+                ? 'AI 不可用，已回退本地模板'
+                : 'AI 暂不可用';
   return (
-    <div className="rt-preview">
-      {paragraphs.map((paragraph, pIndex) => (
-        <p key={pIndex}>
-          {!paragraph.content || paragraph.content.length === 0 ? (
-            <br />
-          ) : (
-            paragraph.content.map((node, nIndex) => renderNode(node, nIndex))
+    <div className={`ed2-ai-banner tone-${job.status}`} role="status" aria-live="polite">
+      <div className="ed2-ai-banner-main">
+        <div className="ed2-ai-banner-title">
+          {running ? <Spinner size={15} /> : <Sparkles size={15} aria-hidden="true" />}
+          <span>{title}</span>
+          {job.total > 0 && (
+            <span className="muted small">
+              {job.done}/{job.total} 步{job.succeeded > 0 ? ` · 已更新 ${job.succeeded}` : ''}
+              {job.fallback > 0 ? ` · 保留原文 ${job.fallback}` : ''}
+            </span>
           )}
-        </p>
-      ))}
-    </div>
-  );
-}
-
-function renderNode(node: RichTextNode, key: number): ReactNode {
-  const style: CSSProperties = {};
-  let commented = false;
-  for (const mark of node.marks ?? []) {
-    if (mark.type === 'bold') style.fontWeight = 700;
-    if (mark.type === 'textStyle') style.color = mark.attrs.color;
-    if (mark.type === 'highlight') {
-      style.backgroundColor = mark.attrs.color;
-      style.padding = '0.05em 0.12em';
-      style.borderRadius = '3px';
-    }
-    if (mark.type === 'comment') commented = true;
-  }
-  return (
-    <span key={key} className={commented ? 'rt-commented' : undefined} style={style}>
-      {node.text}
-    </span>
-  );
-}
-
-function AnnotatedImage({ step }: { step: Step }): ReactNode {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    const url = api.assets.toUrl(step.screenshotPath);
-    if (!url) {
-      setFailed(true);
-      return undefined;
-    }
-    let cancelled = false;
-    setFailed(false);
-    const image = new window.Image();
-    image.onload = () => {
-      if (cancelled) return;
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const width = step.annotation.image?.width ?? image.naturalWidth;
-      const height = step.annotation.image?.height ?? image.naturalHeight;
-      if (!width || !height) {
-        setFailed(true);
-        return;
-      }
-      canvas.width = width;
-      canvas.height = height;
-      const context = canvas.getContext('2d');
-      if (!context) {
-        setFailed(true);
-        return;
-      }
-      const annotation: AnnotationJson = step.annotation.image
-        ? step.annotation
-        : { ...step.annotation, image: { width, height } };
-      try {
-        drawAnnotation(context, image, annotation);
-        setFailed(false);
-      } catch {
-        setFailed(true);
-      }
-    };
-    image.onerror = () => {
-      if (!cancelled) setFailed(true);
-    };
-    image.src = url;
-    return () => {
-      cancelled = true;
-    };
-  }, [step]);
-
-  if (!step.screenshotPath || failed) {
-    return (
-      <div className="shot-fallback" role="img" aria-label="截图不可用">
-        <ImageOff size={26} aria-hidden="true" />
-        <span>这一步暂时没有可用的截图</span>
+        </div>
+        <div className="muted small">{job.message ?? '正在处理…'}</div>
+        {running && (
+          <div className="ed2-progress" aria-hidden="true">
+            <div className="ed2-progress-bar" style={{ width: job.total > 0 ? `${percent}%` : '35%' }} />
+          </div>
+        )}
       </div>
-    );
-  }
-  return (
-    <div className="shot-frame">
-      <canvas
-        ref={canvasRef}
-        className="shot-canvas"
-        role="img"
-        aria-label={`第 ${step.orderIndex + 1} 步截图`}
-      />
+      <div className="ed2-ai-banner-actions">
+        {running ? (
+          <button type="button" className="btn ghost small" onClick={onCancel} disabled={cancelling}>
+            {cancelling ? '正在取消…' : '取消任务'}
+          </button>
+        ) : (
+          <button type="button" className="btn ghost small" onClick={onDismiss}>
+            收起
+          </button>
+        )}
+      </div>
     </div>
   );
 }
 
 export function EditorPage(): ReactNode {
-  const { id } = useParams<{ id: string }>();
-  const [detail, setDetail] = useState<Loaded | null>(null);
+  const params = useParams<{ id: string }>();
+  const tutorialId = params.id ?? '';
+
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [tutorial, setTutorial] = useState<Tutorial | null>(null);
+  const [steps, setSteps] = useState<Step[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [titleDraft, setTitleDraft] = useState('');
-  const [savingTitle, setSavingTitle] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [saveState, setSaveState] = useState<SaveState>('saved');
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<Step | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'success' | 'info' | 'warn'; text: string } | null>(null);
-  const [titleError, setTitleError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [lastDeletedId, setLastDeletedId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!id) {
-      setLoading(false);
-      setLoadError('缺少教程编号。');
-      return undefined;
+  const [titleDraft, setTitleDraft] = useState('');
+  const [summaryDraft, setSummaryDraft] = useState('');
+  const [metaSaving, setMetaSaving] = useState<'title' | 'summary' | null>(null);
+
+  const [aiSettings, setAiSettings] = useState<AiSettingsView | null>(null);
+  const [aiJob, setAiJob] = useState<AiJobProgress | null>(null);
+  const [cancellingAi, setCancellingAi] = useState(false);
+  const [regenRunning, setRegenRunning] = useState(false);
+  const [regenerateOpen, setRegenerateOpen] = useState(false);
+
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [revisions, setRevisions] = useState<StepRevisionView[] | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [splitOffset, setSplitOffset] = useState(0);
+
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+
+  const tutorialRef = useRef<Tutorial | null>(null);
+  const stepsRef = useRef<Step[]>([]);
+  const selectedIdRef = useRef<string | null>(null);
+  const baseRef = useRef<Step | null>(null);
+  const draftRef = useRef<Draft | null>(null);
+  const dirtyRef = useRef(false);
+  const conflictRef = useRef<Step | null>(null);
+  const inFlightRef = useRef<Promise<void> | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const saveFailedRef = useRef(false);
+  const regenRunningRef = useRef(false);
+  const aiJobRef = useRef<AiJobProgress | null>(null);
+  const titleDraftRef = useRef('');
+  const summaryDraftRef = useRef('');
+  const metaFocusRef = useRef<'title' | 'summary' | null>(null);
+  const selectionRef = useRef<SelectionInfo | null>(null);
+  const refreshAfterAiRef = useRef<(job: AiJobProgress) => void>(() => {});
+
+  function applySteps(next: Step[]): void {
+    stepsRef.current = next;
+    setSteps(next);
+  }
+
+  function applyTutorial(next: Tutorial): void {
+    tutorialRef.current = next;
+    setTutorial(next);
+  }
+
+  function setDraftBoth(next: Draft | null): void {
+    draftRef.current = next;
+    setDraft(next);
+  }
+
+  function setSelectedBoth(nextId: string | null): void {
+    selectedIdRef.current = nextId;
+    setSelectedId(nextId);
+  }
+
+  function setJobBoth(next: AiJobProgress | null): void {
+    aiJobRef.current = next;
+    setAiJob(next);
+  }
+
+  function replaceStepInList(updated: Step): void {
+    applySteps(stepsRef.current.map((item) => (item.id === updated.id ? updated : item)));
+  }
+
+  function loadStep(step: Step): void {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
     }
+    baseRef.current = step;
+    setSelectedBoth(step.id);
+    setDraftBoth(cloneDraft(step));
+    dirtyRef.current = false;
+    saveFailedRef.current = false;
+    conflictRef.current = null;
+    setConflict(null);
+    setSaveError(null);
+    setSaveState('saved');
+    setSavedAt(step.updatedAt);
+    setError(null);
+    selectionRef.current = null;
+  }
+
+  function syncMetaFromServer(next: Tutorial): void {
+    const old = tutorialRef.current;
+    applyTutorial(next);
+    if (metaFocusRef.current !== 'title' && titleDraftRef.current === (old?.title ?? '')) {
+      titleDraftRef.current = next.title;
+      setTitleDraft(next.title);
+    }
+    if (metaFocusRef.current !== 'summary' && summaryDraftRef.current === (old?.summary ?? '')) {
+      summaryDraftRef.current = next.summary;
+      setSummaryDraft(next.summary);
+    }
+  }
+
+  async function refreshAfterAi(): Promise<void> {
+    try {
+      const detail: TutorialDetail = await unwrap(api.tutorials.get(tutorialId));
+      applySteps(detail.steps);
+      syncMetaFromServer(detail.tutorial);
+      const currentId = selectedIdRef.current;
+      const base = baseRef.current;
+      if (
+        currentId &&
+        base &&
+        currentId === base.id &&
+        !dirtyRef.current &&
+        !inFlightRef.current &&
+        !conflictRef.current
+      ) {
+        const serverStep = detail.steps.find((item) => item.id === currentId);
+        if (serverStep && JSON.stringify(serverStep) !== JSON.stringify(base)) {
+          loadStep(serverStep);
+        }
+      }
+    } catch (refreshError) {
+      setError(errorText(refreshError, '刷新教程内容失败，请稍后重试。'));
+    }
+  }
+  refreshAfterAiRef.current = () => {
+    void refreshAfterAi();
+  };
+
+  // 首次加载与重试加载。
+  useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setLoadError(null);
-    void (async () => {
+    aiJobRef.current = null;
+    setAiJob(null);
+    (async () => {
       try {
-        const result = await unwrap(api.tutorials.get(id));
+        const detail = await unwrap(api.tutorials.get(tutorialId));
         if (cancelled) return;
-        setDetail({
-          title: result.tutorial.title,
-          summary: result.tutorial.summary,
-          isSample: result.tutorial.isSample,
-          createdAt: result.tutorial.createdAt,
-          updatedAt: result.tutorial.updatedAt,
-          steps: result.steps,
-        });
-        setTitleDraft(result.tutorial.title);
-        setSelectedId((current) => {
-          if (current && result.steps.some((step) => step.id === current)) return current;
-          return result.steps[0]?.id ?? null;
-        });
-      } catch (err) {
-        if (!cancelled) setLoadError(errorText(err, '教程加载失败。'));
+        applySteps(detail.steps);
+        applyTutorial(detail.tutorial);
+        titleDraftRef.current = detail.tutorial.title;
+        summaryDraftRef.current = detail.tutorial.summary;
+        setTitleDraft(detail.tutorial.title);
+        setSummaryDraft(detail.tutorial.summary);
+        if (detail.steps[0]) {
+          loadStep(detail.steps[0]);
+        } else {
+          baseRef.current = null;
+          setSelectedBoth(null);
+          setDraftBoth(null);
+        }
+        const [job, settings] = await Promise.all([
+          unwrap(api.ai.jobState(tutorialId)),
+          unwrap(api.ai.settings()),
+        ]);
+        if (cancelled) return;
+        setJobBoth(job);
+        setAiSettings(settings);
+      } catch (loadErr) {
+        if (!cancelled) setLoadError(errorText(loadErr, '加载教程失败。'));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -180,263 +345,1478 @@ export function EditorPage(): ReactNode {
     return () => {
       cancelled = true;
     };
-  }, [id, reloadKey]);
+    // loadStep/applySteps 只操作稳定的 ref 与 setState，无需作为依赖重新触发加载。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tutorialId, reloadKey]);
 
-  const saveTitle = async (): Promise<void> => {
-    if (!detail || !id) return;
-    const title = titleDraft.trim();
-    if (title === detail.title) {
-      setTitleDraft(detail.title);
-      return;
-    }
+  // 取消挂载时丢弃计时器，并尝试把 600ms 防抖窗口内尚未提交的最后修改写回主进程。
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      const base = baseRef.current;
+      const lastDraft = draftRef.current;
+      if (!dirtyRef.current || !base || !lastDraft || conflictRef.current || regenRunningRef.current) return;
+      const title = lastDraft.title.trim();
+      if (!title) return;
+      void api.steps.update(base.id, base.revision, {
+        title,
+        richTextJson: lastDraft.rich,
+        annotationJson: lastDraft.annotation,
+      });
+    };
+  }, []);
+
+  // 订阅 AI 进度；批量/封面任务结束后刷新步骤与教程信息，重新生成任务由调用方显式处理。
+  useEffect(() => {
+    const off = api.ai.onProgress((progress) => {
+      if (progress.tutorialId !== tutorialId) return;
+      const prev = aiJobRef.current;
+      setJobBoth(progress);
+      if (
+        prev &&
+        prev.jobId === progress.jobId &&
+        prev.status === progress.status &&
+        prev.phase === progress.phase &&
+        prev.updatedAt === progress.updatedAt
+      ) {
+        return;
+      }
+      if (progress.status === 'running') return;
+      if (progress.phase === 'regenerate') {
+        if (!regenRunningRef.current) refreshAfterAiRef.current(progress);
+      } else {
+        refreshAfterAiRef.current(progress);
+      }
+    });
+    return off;
+  }, [tutorialId]);
+
+  // 渲染期间把“编辑是否锁定”同步给自动保存的异步闭包。
+  const editingLocked = regenRunning || (aiJob?.phase === 'regenerate' && aiJob.status === 'running');
+  const lockedRef = useRef(false);
+  lockedRef.current = editingLocked;
+  const aiRunning = aiJob?.status === 'running';
+  const opDisabled = busy !== null || aiRunning || editingLocked;
+
+  async function saveSnapshot(): Promise<void> {
+    const base = baseRef.current;
+    const snapshot = draftRef.current;
+    if (!base || !snapshot) return;
+    const title = snapshot.title.trim();
     if (!title) {
-      setTitleError('标题不能为空，已恢复为原标题。');
-      setTitleDraft(detail.title);
+      saveFailedRef.current = true;
+      setSaveError('步骤标题不能为空，暂时无法保存。');
+      setSaveState('error');
       return;
     }
     if (title.length > 80) {
-      setTitleError('标题不能超过 80 个字符。');
+      saveFailedRef.current = true;
+      setSaveError('步骤标题不能超过 80 个字符。');
+      setSaveState('error');
       return;
     }
-    setSavingTitle(true);
-    setTitleError(null);
+    saveFailedRef.current = false;
+    setSaveError(null);
+    setSaveState('saving');
+    dirtyRef.current = false;
+    const stepId = base.id;
     try {
-      const updated = await unwrap(api.tutorials.rename(id, title));
-      setDetail((current) =>
-        current ? { ...current, title: updated.title, updatedAt: updated.updatedAt } : current,
+      const updated = await unwrap(
+        api.steps.update(stepId, base.revision, {
+          title,
+          richTextJson: snapshot.rich,
+          annotationJson: snapshot.annotation,
+        }),
       );
+      replaceStepInList(updated);
+      if (selectedIdRef.current === stepId) {
+        baseRef.current = updated;
+        const current = draftRef.current;
+        const sent: Draft = { ...snapshot, title };
+        if (current && sameDraft(current, sent)) {
+          if (current.title !== title) setDraftBoth({ ...current, title });
+          dirtyRef.current = false;
+          setSavedAt(Date.now());
+          setSaveState('saved');
+        } else if (current) {
+          dirtyRef.current = true;
+          setSaveState('dirty');
+        }
+      }
+    } catch (saveErr) {
+      dirtyRef.current = true;
+      saveFailedRef.current = true;
+      setSaveState('error');
+      if (isApiError(saveErr) && saveErr.code === 'DB_VERSION_CONFLICT') {
+        setSaveError('保存冲突：服务器上已有更新版本。请选择载入服务器版本，或保留你的文本覆盖。');
+        try {
+          const detail = await unwrap(api.tutorials.get(tutorialId));
+          applySteps(detail.steps);
+          syncMetaFromServer(detail.tutorial);
+          const latest = detail.steps.find((item) => item.id === stepId);
+          if (latest) {
+            conflictRef.current = latest;
+            setConflict(latest);
+          } else {
+            setError('这一步已被删除，请从步骤列表重新选择。');
+          }
+        } catch (refreshErr) {
+          setError(errorText(refreshErr, '读取最新版本失败，请重试。'));
+        }
+      } else {
+        setSaveError(errorText(saveErr, '保存失败，请稍后重试。'));
+      }
+    }
+  }
+
+  async function flushSave(): Promise<void> {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (lockedRef.current) return;
+    if (inFlightRef.current) {
+      await inFlightRef.current;
+      if (dirtyRef.current && !conflictRef.current && !saveFailedRef.current) {
+        return flushSave();
+      }
+      return;
+    }
+    while (dirtyRef.current && !conflictRef.current && baseRef.current && draftRef.current) {
+      const run = saveSnapshot();
+      inFlightRef.current = run;
+      try {
+        await run;
+      } finally {
+        if (inFlightRef.current === run) inFlightRef.current = null;
+      }
+      if (saveFailedRef.current) break;
+    }
+  }
+
+  function updateDraft(updater: (prev: Draft) => Draft): void {
+    const prev = draftRef.current;
+    if (!prev) return;
+    const next = updater(prev);
+    if (next === prev) return;
+    setDraftBoth(next);
+    dirtyRef.current = true;
+    saveFailedRef.current = false;
+    setSaveState('dirty');
+    setSaveError(null);
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      void flushSave();
+    }, 600);
+  }
+
+  async function withCleanDraft(): Promise<Step[] | null> {
+    await flushSave();
+    if (dirtyRef.current || conflictRef.current) {
+      if (!conflictRef.current) {
+        setError('当前步骤还有未保存的修改，请先处理保存问题后再继续。');
+      }
+      return null;
+    }
+    return stepsRef.current;
+  }
+
+  async function selectStep(id: string): Promise<void> {
+    if (id === selectedIdRef.current) return;
+    if (editingLocked) return;
+    const allowed = await withCleanDraft();
+    if (!allowed) return;
+    const step = stepsRef.current.find((item) => item.id === id);
+    if (!step) return;
+    setNotice(null);
+    loadStep(step);
+  }
+
+  // ---------- 文字 / 标注 / 标题草稿 ----------
+
+  function handleRichChange(nextDoc: RichTextDoc): void {
+    updateDraft((prev) => {
+      const referenced = new Set(referencedCommentIds(nextDoc));
+      const prevComments = prev.annotation.comments ?? [];
+      const nextComments = prevComments.filter((comment) => referenced.has(comment.id));
+      if (nextComments.length === prevComments.length) return { ...prev, rich: nextDoc };
+      return { ...prev, rich: nextDoc, annotation: { ...prev.annotation, comments: nextComments } };
+    });
+  }
+
+  function handleCommentsChange(nextComments: AnnotationJson['comments']): void {
+    updateDraft((prev) => ({ ...prev, annotation: { ...prev.annotation, comments: nextComments } }));
+  }
+
+  function handleRemoveComment(commentId: string): void {
+    updateDraft((prev) => ({
+      ...prev,
+      rich: removeCommentMark(prev.rich, commentId),
+      annotation: {
+        ...prev.annotation,
+        comments: (prev.annotation.comments ?? []).filter((comment) => comment.id !== commentId),
+      },
+    }));
+  }
+
+  function handleAnnotationChange(next: AnnotationJson): void {
+    updateDraft((prev) => ({ ...prev, annotation: next }));
+  }
+
+  function handleSelectionInfo(info: SelectionInfo): void {
+    selectionRef.current = info;
+  }
+
+  // ---------- 教程标题 / 简介 ----------
+
+  async function saveTutorialTitle(): Promise<void> {
+    const tut = tutorialRef.current;
+    if (!tut || metaSaving === 'title') return;
+    const next = titleDraftRef.current.trim();
+    if (!next) {
+      setError('教程标题不能为空。');
+      titleDraftRef.current = tut.title;
+      setTitleDraft(tut.title);
+      return;
+    }
+    if (next === tut.title) {
+      if (titleDraftRef.current !== tut.title) {
+        titleDraftRef.current = tut.title;
+        setTitleDraft(tut.title);
+      }
+      return;
+    }
+    setMetaSaving('title');
+    try {
+      const updated = await unwrap(api.tutorials.rename(tut.id, next));
+      applyTutorial(updated);
+      titleDraftRef.current = updated.title;
       setTitleDraft(updated.title);
       setNotice({ tone: 'success', text: '教程标题已保存。' });
-    } catch (err) {
-      setTitleError(errorText(err, '标题保存失败。'));
+    } catch (renameError) {
+      setError(errorText(renameError, '保存教程标题失败。'));
+      titleDraftRef.current = tut.title;
+      setTitleDraft(tut.title);
     } finally {
-      setSavingTitle(false);
+      setMetaSaving(null);
     }
-  };
+  }
+
+  async function saveTutorialSummary(): Promise<void> {
+    const tut = tutorialRef.current;
+    if (!tut || metaSaving === 'summary') return;
+    const next = summaryDraftRef.current.trim();
+    if (next.length > 300) {
+      setError('教程简介最多 300 字。');
+      return;
+    }
+    if (next === tut.summary) return;
+    setMetaSaving('summary');
+    try {
+      const updated = await unwrap(api.tutorials.updateSummary(tut.id, next));
+      applyTutorial(updated);
+      summaryDraftRef.current = updated.summary;
+      setSummaryDraft(updated.summary);
+      setNotice({ tone: 'success', text: '教程简介已保存。' });
+    } catch (summaryError) {
+      setError(errorText(summaryError, '保存教程简介失败。'));
+    } finally {
+      setMetaSaving(null);
+    }
+  }
+
+  // ---------- 步骤门禁 / 敏感信息 ----------
+
+  async function confirmSelected(): Promise<void> {
+    const base = baseRef.current;
+    if (!base || busy || editingLocked) return;
+    const allowed = await withCleanDraft();
+    if (!allowed) return;
+    const currentBase = baseRef.current;
+    if (!currentBase) return;
+    setBusy('confirm');
+    setError(null);
+    try {
+      const updated = await unwrap(api.steps.confirm(currentBase.id, currentBase.revision));
+      replaceStepInList(updated);
+      if (selectedIdRef.current === updated.id) baseRef.current = updated;
+      setNotice({
+        tone: 'success',
+        text: `第 ${currentBase.orderIndex + 1} 步已确认。确认后仍可继续编辑，但任何改动都会自动退回“已编辑”，需要重新确认。`,
+      });
+    } catch (confirmError) {
+      if (isApiError(confirmError) && confirmError.detail) {
+        const rawMessages = (confirmError.detail as { messages?: unknown }).messages;
+        const details = Array.isArray(rawMessages)
+          ? rawMessages.filter((item): item is string => typeof item === 'string').join(' ')
+          : '';
+        setError(details ? `${confirmError.message} ${details}` : confirmError.message);
+      } else {
+        setError(errorText(confirmError, '确认本步失败。'));
+      }
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function setSensitive(value: SensitiveReview): Promise<void> {
+    const base = baseRef.current;
+    if (!base || busy || editingLocked) return;
+    const allowed = await withCleanDraft();
+    if (!allowed) return;
+    const currentBase = baseRef.current;
+    if (!currentBase) return;
+    setBusy(`sensitive:${value}`);
+    setError(null);
+    try {
+      const updated = await unwrap(api.steps.setSensitive(currentBase.id, currentBase.revision, value));
+      replaceStepInList(updated);
+      if (selectedIdRef.current === updated.id) baseRef.current = updated;
+      setNotice({ tone: 'success', text: `敏感信息自查已更新为“${sensitiveLabel(value)}”。` });
+    } catch (sensitiveError) {
+      setError(errorText(sensitiveError, '更新敏感信息自查状态失败。'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // ---------- 步骤结构操作 ----------
+
+  async function persistOrder(orderedIds: string[], message: string): Promise<void> {
+    setBusy('reorder');
+    setError(null);
+    try {
+      const next = await unwrap(api.steps.reorder(tutorialId, orderedIds));
+      applySteps(next);
+      const currentId = selectedIdRef.current;
+      const current = currentId ? next.find((item) => item.id === currentId) : undefined;
+      if (current && baseRef.current?.id === current.id) baseRef.current = current;
+      setNotice({ tone: 'success', text: message });
+    } catch (reorderError) {
+      setError(errorText(reorderError, '调整步骤顺序失败。'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function moveSelected(delta: number): Promise<void> {
+    if (busy) return;
+    const stepsNow = await withCleanDraft();
+    if (!stepsNow) return;
+    const currentId = selectedIdRef.current;
+    const index = stepsNow.findIndex((item) => item.id === currentId);
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= stepsNow.length) return;
+    const ids = stepsNow.map((item) => item.id);
+    const moved = ids[index];
+    const swapped = ids[target];
+    if (!moved || !swapped) return;
+    ids[index] = swapped;
+    ids[target] = moved;
+    await persistOrder(ids, delta < 0 ? '已上移本步。' : '已下移本步。');
+  }
+
+  function handleDragStart(event: React.DragEvent<HTMLDivElement>, id: string): void {
+    if (opDisabled || steps.length <= 1) {
+      event.preventDefault();
+      return;
+    }
+    setDragId(id);
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', id);
+  }
+
+  function handleDragOver(event: React.DragEvent<HTMLDivElement>, id: string): void {
+    if (!dragId || dragId === id) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    setDragOverId(id);
+  }
+
+  function handleDrop(event: React.DragEvent<HTMLDivElement>, targetId: string): void {
+    event.preventDefault();
+    const sourceId = dragId ?? event.dataTransfer.getData('text/plain');
+    setDragId(null);
+    setDragOverId(null);
+    if (!sourceId || sourceId === targetId) return;
+    void (async () => {
+      const stepsNow = await withCleanDraft();
+      if (!stepsNow) return;
+      const ids = stepsNow.map((item) => item.id);
+      if (!ids.includes(sourceId) || !ids.includes(targetId)) return;
+      const withoutSource = ids.filter((id) => id !== sourceId);
+      const targetIndex = withoutSource.indexOf(targetId);
+      if (targetIndex < 0) return;
+      withoutSource.splice(targetIndex, 0, sourceId);
+      await persistOrder(withoutSource, '已拖拽调整步骤顺序。');
+    })();
+  }
+
+  async function mergeWithNext(): Promise<void> {
+    if (busy) return;
+    const stepsNow = await withCleanDraft();
+    if (!stepsNow) return;
+    const currentId = selectedIdRef.current;
+    const index = stepsNow.findIndex((item) => item.id === currentId);
+    const primary = index >= 0 ? stepsNow[index] : undefined;
+    const secondary = index >= 0 ? stepsNow[index + 1] : undefined;
+    const base = baseRef.current;
+    if (!primary || !secondary || !base) {
+      setError('没有下一步可以合并。');
+      return;
+    }
+    setBusy('merge');
+    setError(null);
+    try {
+      const next = await unwrap(
+        api.steps.merge({
+          tutorialId,
+          primaryId: primary.id,
+          secondaryId: secondary.id,
+          basePrimary: base.revision,
+          baseSecondary: secondary.revision,
+        }),
+      );
+      applySteps(next);
+      const merged = next.find((item) => item.id === primary.id);
+      if (merged) loadStep(merged);
+      setLastDeletedId(null);
+      setNotice({
+        tone: 'success',
+        text: '已合并下一步：主步骤保留原截图，被合并的步骤已归档，可在历史版本中查看旧文。',
+      });
+    } catch (mergeError) {
+      setError(errorText(mergeError, '合并步骤失败。'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function openSplitModal(): void {
+    const info = selectionRef.current;
+    if (!info) {
+      setError('请先在正文中点击要拆分的位置，再点击“拆分本步”。');
+      return;
+    }
+    setSplitOffset(info.offset);
+    setSplitOpen(true);
+  }
+
+  async function confirmSplit(): Promise<void> {
+    if (busy) return;
+    setSplitOpen(false);
+    const stepsNow = await withCleanDraft();
+    if (!stepsNow) return;
+    const base = baseRef.current;
+    if (!base) return;
+    setBusy('split');
+    setError(null);
+    try {
+      const next = await unwrap(
+        api.steps.split({
+          tutorialId,
+          stepId: base.id,
+          baseRevision: base.revision,
+          splitAt: splitOffset,
+        }),
+      );
+      applySteps(next);
+      const updatedPrimary = next.find((item) => item.id === base.id);
+      if (updatedPrimary) loadStep(updatedPrimary);
+      setNotice({
+        tone: 'success',
+        text: `已在第 ${splitOffset} 个字符处拆分：后半部分成为新步骤（不带截图与标注）。`,
+      });
+    } catch (splitError) {
+      setError(errorText(splitError, '拆分步骤失败。'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function deleteSelected(): Promise<void> {
+    if (busy) return;
+    const stepsNow = await withCleanDraft();
+    if (!stepsNow) return;
+    const base = baseRef.current;
+    if (!base) return;
+    const index = stepsNow.findIndex((item) => item.id === base.id);
+    setBusy('delete');
+    setError(null);
+    try {
+      const next = await unwrap(api.steps.delete(base.id, base.revision));
+      applySteps(next);
+      setLastDeletedId(base.id);
+      const fallback = next[Math.min(Math.max(index, 0), next.length - 1)];
+      if (fallback) loadStep(fallback);
+      else {
+        baseRef.current = null;
+        setSelectedBoth(null);
+        setDraftBoth(null);
+      }
+      setNotice({ tone: 'success', text: `已删除「${base.title || '未命名步骤'}」，可点击“撤销删除”恢复。` });
+    } catch (deleteError) {
+      setError(errorText(deleteError, '删除步骤失败。'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function undoDelete(): Promise<void> {
+    if (busy || !lastDeletedId) return;
+    await flushSave();
+    if (dirtyRef.current || conflictRef.current) return;
+    setBusy('restore');
+    setError(null);
+    try {
+      const next = await unwrap(api.steps.restoreDeleted(lastDeletedId));
+      applySteps(next);
+      const restored = next.find((item) => item.id === lastDeletedId);
+      setLastDeletedId(null);
+      if (restored) loadStep(restored);
+      setNotice({ tone: 'success', text: '已恢复刚才删除的步骤（追加到步骤末尾）。' });
+    } catch (restoreError) {
+      setError(errorText(restoreError, '恢复步骤失败。'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // ---------- 历史版本 ----------
+
+  async function loadRevisions(stepId: string): Promise<void> {
+    setHistoryLoading(true);
+    try {
+      const list = await unwrap(api.steps.listRevisions(stepId));
+      setRevisions(list);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
+  async function openHistory(): Promise<void> {
+    const base = baseRef.current;
+    if (!base || busy || editingLocked) return;
+    if (conflictRef.current) {
+      setError('请先处理保存冲突，再查看历史版本。');
+      return;
+    }
+    await flushSave();
+    if (dirtyRef.current || conflictRef.current) return;
+    setRevisions(null);
+    setHistoryOpen(true);
+    try {
+      await loadRevisions(base.id);
+    } catch (historyError) {
+      setHistoryOpen(false);
+      setError(errorText(historyError, '读取历史版本失败。'));
+    }
+  }
+
+  async function rollbackTo(revisionId: string): Promise<void> {
+    const base = baseRef.current;
+    if (!base || busy) return;
+    setBusy('rollback');
+    setError(null);
+    try {
+      const updated = await unwrap(api.steps.rollback(base.id, revisionId, base.revision));
+      replaceStepInList(updated);
+      loadStep(updated);
+      await loadRevisions(updated.id);
+      setNotice({ tone: 'success', text: '已回滚到选中的历史版本（当前版本也已归档）。' });
+    } catch (rollbackError) {
+      setError(errorText(rollbackError, '回滚版本失败。'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // ---------- 保存冲突 ----------
+
+  async function resolveUseServer(): Promise<void> {
+    const targetId = conflictRef.current?.id ?? selectedIdRef.current;
+    conflictRef.current = null;
+    setConflict(null);
+    setError(null);
+    try {
+      const detail = await unwrap(api.tutorials.get(tutorialId));
+      applySteps(detail.steps);
+      syncMetaFromServer(detail.tutorial);
+      const step = targetId ? detail.steps.find((item) => item.id === targetId) : undefined;
+      if (step) loadStep(step);
+      else if (detail.steps[0]) loadStep(detail.steps[0]);
+      setNotice({ tone: 'info', text: '已放弃本地未保存的修改，并载入服务器上的最新版本。' });
+    } catch (useServerError) {
+      setError(errorText(useServerError, '读取服务器版本失败。'));
+    }
+  }
+
+  async function resolveKeepMine(): Promise<void> {
+    const latest = conflictRef.current;
+    if (!latest || busy) return;
+    conflictRef.current = null;
+    setConflict(null);
+    baseRef.current = latest;
+    replaceStepInList(latest);
+    dirtyRef.current = true;
+    saveFailedRef.current = false;
+    setSaveState('dirty');
+    setSaveError(null);
+    setError(null);
+    await flushSave();
+    if (!dirtyRef.current && !conflictRef.current) {
+      setNotice({ tone: 'success', text: '已用编辑区中的内容覆盖服务器版本并保存。' });
+    }
+  }
+
+  // ---------- AI 初稿 / 重新生成本步 ----------
+
+  async function startManualDraft(): Promise<void> {
+    if (aiJobRef.current?.status === 'running') return;
+    setError(null);
+    try {
+      const progress = await unwrap(api.ai.generateDraft(tutorialId));
+      setJobBoth(progress);
+      if (progress.status !== 'running') refreshAfterAiRef.current(progress);
+    } catch (draftError) {
+      setError(errorText(draftError, '启动 AI 初稿失败。'));
+    }
+  }
+
+  async function cancelAiTask(): Promise<void> {
+    if (cancellingAi) return;
+    setCancellingAi(true);
+    try {
+      const progress = await unwrap(api.ai.cancel(tutorialId));
+      if (progress) setJobBoth(progress);
+    } catch (cancelError) {
+      setError(errorText(cancelError, '取消 AI 任务失败。'));
+    } finally {
+      setCancellingAi(false);
+    }
+  }
+
+  function openRegenerateModal(): void {
+    if (busy || editingLocked || !baseRef.current) return;
+    setRegenerateOpen(true);
+  }
+
+  async function runRegenerate(): Promise<void> {
+    setRegenerateOpen(false);
+    const base = baseRef.current;
+    if (!base || busy || editingLocked) return;
+    const stepsNow = await withCleanDraft();
+    if (!stepsNow) return;
+    const currentBase = baseRef.current;
+    if (!currentBase) return;
+    regenRunningRef.current = true;
+    setRegenRunning(true);
+    setBusy('regenerate');
+    setError(null);
+    try {
+      const updated = await unwrap(api.steps.regenerate(currentBase.id, currentBase.revision));
+      replaceStepInList(updated);
+      if (selectedIdRef.current === updated.id) {
+        loadStep(updated);
+        baseRef.current = updated;
+      }
+      setNotice({
+        tone: 'success',
+        text: '本步已重新生成：标题与正文已替换为 AI 草稿，旧版本保留在历史版本中。请核对内容与来源，并重新确认。',
+      });
+    } catch (regenError) {
+      setError(
+        isApiError(regenError) && regenError.code === 'DB_VERSION_CONFLICT'
+          ? `${regenError.message} 请先刷新后再重试，原内容未被覆盖。`
+          : errorText(regenError, '重新生成本步失败，原内容保持不变。'),
+      );
+    } finally {
+      regenRunningRef.current = false;
+      setRegenRunning(false);
+      setBusy(null);
+    }
+  }
+
+  // ---------- 渲染 ----------
+
+  const selectedIndex = useMemo(
+    () => (selectedId ? steps.findIndex((item) => item.id === selectedId) : -1),
+    [selectedId, steps],
+  );
+  const selectedStep = selectedIndex >= 0 ? steps[selectedIndex] : undefined;
 
   if (loading) {
     return (
-      <section className="editor-page">
-        <LoadingBlock label="正在打开教程…" />
-      </section>
+      <div className="editor-page ed2-page">
+        <LoadingBlock label="正在加载教程…" />
+      </div>
     );
   }
 
-  if (loadError || !detail) {
+  if (loadError) {
     return (
-      <section className="editor-page">
-        <Link className="btn ghost back-link" to="/">
-          <ChevronLeft size={16} aria-hidden="true" />
+      <div className="editor-page ed2-page">
+        <ErrorBanner
+          message={loadError}
+          onRetry={() => {
+            setReloadKey((key) => key + 1);
+          }}
+        />
+        <Link to="/" className="btn ghost small">
+          <ChevronLeft size={15} aria-hidden="true" />
           返回教程库
         </Link>
-        <ErrorBanner
-          message={loadError ?? '教程不存在。'}
-          onRetry={() => setReloadKey((value) => value + 1)}
-        />
-      </section>
+      </div>
     );
   }
 
-  const selected = detail.steps.find((step) => step.id === selectedId) ?? detail.steps[0] ?? null;
-  const confirmed = detail.steps.filter((step) => step.workflowState === 'confirmed').length;
+  if (!tutorial) {
+    return (
+      <div className="editor-page ed2-page">
+        <div className="card ed2-empty">
+          <FileText size={26} aria-hidden="true" />
+          <h3>没有找到这个教程</h3>
+          <p className="muted">它可能已被彻底删除，或者链接已经失效。</p>
+          <Link to="/" className="btn primary small">
+            返回教程库
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const confirmedCount = steps.filter((item) => item.workflowState === 'confirmed').length;
+  const masksInDraft = draft?.annotation.shapes.filter((shape) => shape.type === 'mosaic').length ?? 0;
+  const sensitiveNow: SensitiveReview = selectedStep?.sensitiveReview ?? 'unchecked';
+  const plainLength = draft ? draftPlainText(draft).length : 0;
+  const titleSourceNow = tutorial.titleSource;
+  const summarySourceNow = tutorial.summarySource;
 
   return (
-    <section className="editor-page">
-      <div className="editor-head">
-        <Link className="btn ghost back-link" to="/">
-          <ChevronLeft size={16} aria-hidden="true" />
-          返回教程库
-        </Link>
-        <div className="editor-title">
-          <div className="title-line">
+    <div className="editor-page ed2-page" data-testid="editor-page">
+      <div className="ed2-head">
+        <div className="ed2-head-left">
+          <Link to="/" className="btn back-link">
+            <ChevronLeft size={16} aria-hidden="true" />
+            返回教程库
+          </Link>
+          <div className="ed2-title-block">
             <input
-              className="title-input"
-              value={titleDraft}
-              maxLength={80}
+              className="ed2-title-input"
               aria-label="教程标题"
-              disabled={savingTitle}
-              onChange={(event) => {
-                setTitleDraft(event.target.value);
-                setTitleError(null);
+              placeholder="教程标题"
+              maxLength={80}
+              value={titleDraft}
+              disabled={metaSaving === 'title' || editingLocked}
+              onFocus={() => {
+                metaFocusRef.current = 'title';
               }}
-              onBlur={() => void saveTitle()}
+              onChange={(event) => {
+                titleDraftRef.current = event.target.value;
+                setTitleDraft(event.target.value);
+              }}
+              onBlur={() => {
+                metaFocusRef.current = null;
+                void saveTutorialTitle();
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
                   event.preventDefault();
                   event.currentTarget.blur();
                 }
-                if (event.key === 'Escape') {
-                  setTitleDraft(detail.title);
-                  setTitleError(null);
-                  event.currentTarget.blur();
-                }
               }}
             />
-            {savingTitle ? <Spinner size={16} /> : null}
+            <div className="ed2-title-sub">
+              <span>标题来源：{sourceLabel(titleSourceNow)}</span>
+              <span>简介来源：{sourceLabel(summarySourceNow)}</span>
+              <span>
+                {steps.length} 个步骤 · 已确认 {confirmedCount}
+              </span>
+              {tutorial.isSample && <span className="chip sample">示例</span>}
+            </div>
           </div>
-          <div className="editor-chips">
-            {detail.isSample ? <span className="chip sample">示例</span> : null}
-            <span className="chip draft">{detail.steps.length} 个步骤</span>
-            <span className="chip exported">已确认 {confirmed}</span>
-            <span className="muted small">标题编辑后按 Enter 或移开焦点保存</span>
-          </div>
+        </div>
+        <div className="ed2-head-actions">
+          {selectedStep && (
+            <span className={`ed2-save ed2-save-${saveState}`} data-testid="save-state">
+              {saveState === 'saving'
+                ? '正在保存…'
+                : saveState === 'dirty'
+                  ? '有未保存的修改'
+                  : saveState === 'error'
+                    ? '保存失败'
+                    : savedAt
+                      ? `已保存 ${formatClock(savedAt)}`
+                      : '已保存'}
+            </span>
+          )}
+          <button
+            type="button"
+            className="btn soft small"
+            onClick={() => void startManualDraft()}
+            disabled={aiRunning || busy !== null || editingLocked || steps.length === 0}
+            title={
+              aiSettings && (!aiSettings.enabled || !aiSettings.hasKey || !aiSettings.keyAvailable)
+                ? '尚未配置 AI：点击后若 AI 不可用会给出提示，本地模板始终可用。'
+                : '让 AI 在后台为仍是草稿的纯文本步骤生成中文标题与描述；不会覆盖人工编辑过的步骤。'
+            }
+          >
+            {aiRunning ? <Spinner size={14} /> : <Sparkles size={14} aria-hidden="true" />}
+            {aiRunning ? 'AI 处理中…' : '生成 AI 初稿'}
+          </button>
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={() => void openHistory()}
+            disabled={!baseRef.current || opDisabled || busy === 'rollback'}
+          >
+            <History size={14} aria-hidden="true" />
+            历史版本
+          </button>
+          <button
+            type="button"
+            className="btn primary small"
+            onClick={() => void confirmSelected()}
+            disabled={
+              opDisabled ||
+              !selectedStep ||
+              (selectedStep.workflowState === 'confirmed' && saveState === 'saved')
+            }
+          >
+            <CheckCircle2 size={14} aria-hidden="true" />
+            {selectedStep?.workflowState === 'confirmed' && saveState === 'saved' ? '本步已确认' : '确认本步'}
+          </button>
         </div>
       </div>
 
-      {notice ? (
+      {error && <ErrorBanner message={error} onRetry={undefined} />}
+      {notice && (
         <NoticeBanner tone={notice.tone} onClose={() => setNotice(null)}>
           {notice.text}
         </NoticeBanner>
-      ) : null}
-      {titleError ? <ErrorBanner message={titleError} /> : null}
+      )}
 
-      <NoticeBanner tone="info">
-        迭代一预览版：这里可以浏览步骤、阅读富文本并查看已烘焙效果的只读预览；文字精修、图片标注与导出流程会在后续迭代中开放。
-      </NoticeBanner>
+      {aiJob && (
+        <AiProgressBanner
+          job={aiJob}
+          onCancel={() => void cancelAiTask()}
+          onDismiss={() => {
+            if (aiJobRef.current?.status !== 'running') setJobBoth(null);
+          }}
+          cancelling={cancellingAi}
+        />
+      )}
 
-      {detail.steps.length === 0 ? (
-        <EmptyState icon={<FileText size={28} />} title="这个教程还没有步骤">
-          <p>录制结束后步骤会自动出现在这里；也可以返回教程库重新录制。</p>
-          <Link className="btn primary" to="/">
-            回到教程库
-          </Link>
-        </EmptyState>
-      ) : (
-        <div className="editor-grid">
-          <aside className="step-rail card" aria-label="步骤列表">
-            <div className="rail-head">
-              <h2>步骤</h2>
-              <span>{detail.steps.length}</span>
-            </div>
-            <ol className="step-list">
-              {detail.steps.map((step, index) => {
-                const isSelected = step.id === selected?.id;
-                return (
-                  <li key={step.id}>
-                    <button
-                      type="button"
-                      className={`step-item${isSelected ? ' active' : ''}`}
-                      aria-current={isSelected ? 'step' : undefined}
-                      onClick={() => setSelectedId(step.id)}
-                    >
-                      <span className="step-no">{index + 1}</span>
-                      <span className="step-item-body">
-                        <span className="step-title" title={step.title}>
-                          {step.title || '未命名步骤'}
-                        </span>
-                        <span className="step-sub">
-                          {actionLabel(step.actionType)} · {sourceLabel(step.textSource)}
-                        </span>
-                      </span>
-                      <span
-                        className={`state-dot state-${step.workflowState}`}
-                        title={workflowLabel(step.workflowState)}
-                      />
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          </aside>
-
-          <main className="preview-pane card">
-            {selected ? (
-              <>
-                <div className="preview-head">
-                  <div>
-                    <div className="eyebrow">
-                      步骤 {selected.orderIndex + 1} / {detail.steps.length}
-                    </div>
-                    <h1>{selected.title || '未命名步骤'}</h1>
-                  </div>
-                  <div className="preview-chips">
-                    <span className={`chip state-${selected.workflowState}`}>
-                      {workflowLabel(selected.workflowState)}
-                    </span>
-                    <span className="chip source">{sourceLabel(selected.textSource)}</span>
-                  </div>
-                </div>
-
-                <div className="preview-section">
-                  <h3>文字说明</h3>
-                  <RichTextPreview doc={selected.richText} />
-                </div>
-
-                {selected.annotation.comments.length > 0 ? (
-                  <div className="preview-section comments-block">
-                    <h3>批注</h3>
-                    {selected.annotation.comments.map((comment) => (
-                      <p key={comment.id}>
-                        <span className="comment-index">[{comment.index}]</span>
-                        {comment.text}
-                      </p>
-                    ))}
-                  </div>
-                ) : null}
-
-                <div className="preview-section shot-section">
-                  <div className="section-head">
-                    <h3>截图与标注</h3>
-                    <span className="muted small">{selected.annotation.shapes.length} 个标注</span>
-                  </div>
-                  <AnnotatedImage step={selected} />
-                  <div className="shot-foot">
-                    <ShieldCheck size={15} aria-hidden="true" />
-                    <span>敏感信息自查：{sensitiveLabel(selected.sensitiveReview)}</span>
-                    {selected.sensitiveReview === 'masked' ? (
-                      <span className="muted">· 请确认马赛克覆盖完整</span>
-                    ) : null}
-                  </div>
-                </div>
-              </>
-            ) : null}
-          </main>
-
-          <aside className="meta-pane" aria-label="步骤信息">
-            {selected ? (
-              <div className="card meta-card">
-                <h3>本步骤</h3>
-                <dl>
-                  <dt>工作流状态</dt>
-                  <dd>{workflowLabel(selected.workflowState)}</dd>
-                  <dt>文字来源</dt>
-                  <dd>{sourceLabel(selected.textSource)}</dd>
-                  <dt>敏感信息</dt>
-                  <dd>{sensitiveLabel(selected.sensitiveReview)}</dd>
-                  <dt>动作类型</dt>
-                  <dd>{actionLabel(selected.actionType)}</dd>
-                  <dt>修订号</dt>
-                  <dd>revision {selected.revision}</dd>
-                  <dt>更新时间</dt>
-                  <dd>{formatRelative(selected.updatedAt)}</dd>
-                </dl>
-              </div>
-            ) : null}
-            <div className="card meta-card">
-              <h3>教程信息</h3>
-              <dl>
-                <dt>步骤数</dt>
-                <dd>
-                  {detail.steps.length} 步（已确认 {confirmed}）
-                </dd>
-                <dt>创建时间</dt>
-                <dd>{formatFullDate(detail.createdAt)}</dd>
-                <dt>最近更新</dt>
-                <dd>{formatFullDate(detail.updatedAt)}</dd>
-                <dt>教程编号</dt>
-                <dd className="mono small">{id}</dd>
-              </dl>
-              {detail.summary ? <p className="meta-summary">{detail.summary}</p> : null}
-            </div>
-            <div className="card tip-card">
-              <h3>草稿与确认</h3>
-              <p>
-                “草稿”表示尚未人工确认。人工修改后进入“已编辑”，确认后才能作为可导出内容；任何后续修改都会退回已编辑。
-              </p>
-            </div>
-          </aside>
+      {conflict && (
+        <div className="ed2-conflict" role="alert">
+          <div>
+            <strong>保存冲突：</strong>这一步在服务器上已有更新版本（修订 v{conflict.revision}
+            ）。你的修改还保留在编辑区。
+          </div>
+          <div className="ed2-conflict-actions">
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => void resolveUseServer()}
+              disabled={busy !== null}
+            >
+              放弃我的修改，载入服务器版本
+            </button>
+            <button
+              type="button"
+              className="btn primary small"
+              onClick={() => void resolveKeepMine()}
+              disabled={busy !== null}
+            >
+              保留我的文本并保存
+            </button>
+          </div>
         </div>
       )}
-    </section>
+
+      {saveState === 'error' && !conflict && saveError && (
+        <div className="ed2-save-error" role="alert">
+          <span>{saveError}</span>
+          {dirtyRef.current && !saveError.includes('不能为空') && (
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => {
+                saveFailedRef.current = false;
+                void flushSave();
+              }}
+            >
+              <RotateCcw size={13} aria-hidden="true" />
+              重试保存
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="ed2-grid">
+        <aside className="step-rail card ed2-rail" aria-label="步骤列表">
+          <div className="rail-head">
+            <h3>步骤</h3>
+            <span className="muted small">{steps.length} 步</span>
+          </div>
+          <div className="ed2-step-list" role="list">
+            {steps.map((step, index) => (
+              <div
+                key={step.id}
+                role="listitem"
+                className={`ed2-step-row${step.id === selectedId ? ' active' : ''}${
+                  dragOverId === step.id && dragId !== step.id ? ' drop-target' : ''
+                }${dragId === step.id ? ' dragging' : ''}`}
+                draggable={!opDisabled && steps.length > 1}
+                onDragStart={(event) => handleDragStart(event, step.id)}
+                onDragOver={(event) => handleDragOver(event, step.id)}
+                onDrop={(event) => handleDrop(event, step.id)}
+                onDragEnd={() => {
+                  setDragId(null);
+                  setDragOverId(null);
+                }}
+              >
+                <button
+                  type="button"
+                  className="ed2-step-btn"
+                  aria-current={step.id === selectedId ? 'true' : undefined}
+                  aria-label={`选择第 ${index + 1} 步：${step.title || '未命名步骤'}`}
+                  onClick={() => void selectStep(step.id)}
+                  disabled={regenRunning || busy === 'regenerate'}
+                >
+                  <span className="ed2-step-grip" aria-hidden="true">
+                    <GripVertical size={13} />
+                  </span>
+                  <span className="step-no">{index + 1}</span>
+                  <span className="ed2-step-info">
+                    <span className="ed2-step-title">{step.title || '未命名步骤'}</span>
+                    <span className="ed2-step-sub">
+                      {actionLabel(step.actionType)} · {sourceLabel(step.textSource)} ·{' '}
+                      {workflowLabel(step.workflowState)}
+                    </span>
+                  </span>
+                  <span className={`state-dot state-${step.workflowState}`} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+            {steps.length === 0 && (
+              <p className="muted small ed2-no-steps">
+                还没有步骤。可以撤销刚才的删除，或返回教程库重新录制。
+              </p>
+            )}
+          </div>
+
+          <div className="ed2-step-ops">
+            <div className="ed2-step-ops-title">步骤操作</div>
+            <div className="ed2-step-ops-grid">
+              <button
+                type="button"
+                className="btn ghost small"
+                onClick={() => void moveSelected(-1)}
+                disabled={opDisabled || !selectedStep || selectedIndex <= 0}
+              >
+                <ChevronUp size={14} aria-hidden="true" />
+                上移
+              </button>
+              <button
+                type="button"
+                className="btn ghost small"
+                onClick={() => void moveSelected(1)}
+                disabled={
+                  opDisabled || !selectedStep || selectedIndex < 0 || selectedIndex >= steps.length - 1
+                }
+              >
+                <ChevronDown size={14} aria-hidden="true" />
+                下移
+              </button>
+              <button
+                type="button"
+                className="btn ghost small"
+                onClick={() => void mergeWithNext()}
+                disabled={
+                  opDisabled || !selectedStep || selectedIndex < 0 || selectedIndex >= steps.length - 1
+                }
+              >
+                合并下一步
+              </button>
+              <button
+                type="button"
+                className="btn ghost small"
+                onClick={openSplitModal}
+                disabled={opDisabled || !selectedStep || saveState === 'saving'}
+              >
+                拆分本步
+              </button>
+              <button
+                type="button"
+                className="btn danger-ghost small"
+                onClick={() => void deleteSelected()}
+                disabled={opDisabled || !selectedStep}
+              >
+                <Trash2 size={13} aria-hidden="true" />
+                删除本步
+              </button>
+              {lastDeletedId && (
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  onClick={() => void undoDelete()}
+                  disabled={busy !== null || editingLocked}
+                >
+                  <RotateCcw size={13} aria-hidden="true" />
+                  撤销删除
+                </button>
+              )}
+            </div>
+            <p className="muted small">
+              拖动步骤可排序；上移/下移同时支持键盘操作。撤销删除会把步骤追加到末尾。
+            </p>
+          </div>
+        </aside>
+
+        <main className="card ed2-main">
+          {draft && selectedStep ? (
+            <>
+              <div className="ed2-step-head">
+                <div className="ed2-step-head-main">
+                  <div className="ed2-eyebrow">
+                    步骤 {selectedIndex + 1} / {steps.length}
+                  </div>
+                  <input
+                    className="ed2-step-title-input"
+                    aria-label="步骤标题"
+                    placeholder="用一句话概括这一步"
+                    maxLength={80}
+                    value={draft.title}
+                    disabled={editingLocked}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      updateDraft((prev) => ({ ...prev, title: value }));
+                    }}
+                    onBlur={() => void flushSave()}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        event.currentTarget.blur();
+                      }
+                    }}
+                  />
+                  <div className="ed2-step-meta">
+                    <span className={`chip state-${selectedStep.workflowState}`}>
+                      {workflowLabel(selectedStep.workflowState)}
+                    </span>
+                    <span className="chip source">{sourceLabel(selectedStep.textSource)}</span>
+                    <span className="muted small">修订 v{selectedStep.revision}</span>
+                    <span className="muted small">共 {plainLength} 字</span>
+                    {selectedStep.aiState === 'generating' && <span className="chip ai">AI 处理中</span>}
+                    {selectedStep.aiState === 'fallback' && (
+                      <span className="chip ai">AI 失败 · 保留原文</span>
+                    )}
+                    {selectedStep.aiState === 'applied' && <span className="chip ai">AI 已应用</span>}
+                  </div>
+                </div>
+              </div>
+
+              <section className="ed2-section" aria-label="正文编辑">
+                <div className="ed2-section-head">
+                  <h4>文字说明</h4>
+                  <span className="muted small">支持加粗、颜色、背景高亮与批注</span>
+                </div>
+                <RichTextEditor
+                  key={selectedStep.id}
+                  doc={draft.rich}
+                  editable={!editingLocked}
+                  comments={draft.annotation.comments ?? []}
+                  onChange={handleRichChange}
+                  onCommentsChange={handleCommentsChange}
+                  onNotice={(message) => setError(message)}
+                  onSelectionInfo={handleSelectionInfo}
+                />
+                {(draft.annotation.comments ?? []).length > 0 && (
+                  <div className="rt-comment-list" aria-label="批注列表">
+                    {(draft.annotation.comments ?? []).map((comment) => (
+                      <div className="rt-comment-item" key={comment.id}>
+                        <span className="rt-comment-index">批注 [{comment.index}]</span>
+                        <span className="rt-comment-body">{comment.text}</span>
+                        <button
+                          type="button"
+                          className="btn ghost small"
+                          aria-label={`删除批注 ${comment.index}`}
+                          onClick={() => handleRemoveComment(comment.id)}
+                          disabled={editingLocked}
+                        >
+                          删除
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="ed2-section" aria-label="截图与标注">
+                <div className="ed2-section-head">
+                  <h4>截图与标注</h4>
+                  <span className="muted small">
+                    {draft.annotation.shapes.length} 个标注 · 坐标以原图像素存储
+                  </span>
+                </div>
+                {selectedStep.screenshotPath ? (
+                  <AnnotationEditor
+                    annotation={draft.annotation}
+                    imageUrl={api.assets.toUrl(selectedStep.screenshotPath)}
+                    imageWidth={selectedStep.imageWidth}
+                    imageHeight={selectedStep.imageHeight}
+                    onChange={handleAnnotationChange}
+                    disabled={editingLocked}
+                  />
+                ) : (
+                  <div className="ed2-no-shot">
+                    <ImageOff size={22} aria-hidden="true" />
+                    <div>
+                      <strong>本步没有截图</strong>
+                      <p className="muted small">
+                        合并后的步骤沿用主步骤截图；拆分出的新步骤也不带截图。导出的预检会把缺少截图的步骤列为阻断项。
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <div className="ed2-step-actions">
+                <button
+                  type="button"
+                  className="btn soft small"
+                  onClick={openRegenerateModal}
+                  disabled={opDisabled || editingLocked}
+                >
+                  <Sparkles size={14} aria-hidden="true" />
+                  重新生成本步
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  onClick={() => void openHistory()}
+                  disabled={opDisabled || editingLocked}
+                >
+                  <History size={14} aria-hidden="true" />
+                  历史版本
+                </button>
+                <span className="muted small">
+                  “重新生成本步”是唯一会替换人工内容的入口：需要二次确认，旧版本先归档；失败或超时则保留原文。
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="ed2-empty">
+              <FileText size={26} aria-hidden="true" />
+              <h3>这个教程还没有步骤</h3>
+              <p className="muted">
+                {lastDeletedId
+                  ? '上一步操作删除了步骤，可在左侧点击“撤销删除”恢复。'
+                  : '返回教程库重新录制，或先加载一个内置示例。'}
+              </p>
+              <Link to="/" className="btn primary small">
+                返回教程库
+              </Link>
+            </div>
+          )}
+        </main>
+
+        <aside className="ed2-side" aria-label="本步检查与教程信息">
+          {selectedStep && baseRef.current && (
+            <section className="card ed2-card" aria-label="本步检查">
+              <div className="ed2-card-head">
+                <ShieldCheck size={15} aria-hidden="true" />
+                <h4>本步检查</h4>
+              </div>
+              <div className="ed2-check-row">
+                <span className={`chip state-${selectedStep.workflowState}`}>
+                  {workflowLabel(selectedStep.workflowState)}
+                </span>
+                <span className="muted small">修订 v{selectedStep.revision}</span>
+              </div>
+              <dl className="ed2-kv">
+                <div>
+                  <dt>动作类型</dt>
+                  <dd>{actionLabel(selectedStep.actionType)}</dd>
+                </div>
+                <div>
+                  <dt>文字来源</dt>
+                  <dd>{sourceLabel(selectedStep.textSource)}</dd>
+                </div>
+                <div>
+                  <dt>确认时间</dt>
+                  <dd>{selectedStep.confirmedAt ? formatFullDate(selectedStep.confirmedAt) : '尚未确认'}</dd>
+                </div>
+                <div>
+                  <dt>最近更新</dt>
+                  <dd>{formatRelative(selectedStep.updatedAt)}</dd>
+                </div>
+              </dl>
+
+              <div className="ed2-sensitive">
+                <div className="ed2-card-subtitle">敏感信息自查</div>
+                <div className="ed2-sensitive-grid" role="group" aria-label="敏感信息自查">
+                  <button
+                    type="button"
+                    className={`btn ghost small${sensitiveNow === 'unchecked' ? ' is-active' : ''}`}
+                    aria-pressed={sensitiveNow === 'unchecked'}
+                    onClick={() => void setSensitive('unchecked')}
+                    disabled={opDisabled}
+                  >
+                    未检查
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn ghost small${sensitiveNow === 'none' ? ' is-active' : ''}`}
+                    aria-pressed={sensitiveNow === 'none'}
+                    onClick={() => void setSensitive('none')}
+                    disabled={opDisabled || masksInDraft > 0}
+                    title={
+                      masksInDraft > 0
+                        ? '截图上存在马赛克区域时，不能声明“无敏感信息”。'
+                        : '我确认本步截图与文字不包含密码等敏感信息。'
+                    }
+                  >
+                    无敏感信息
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn ghost small${sensitiveNow === 'masked' ? ' is-active' : ''}`}
+                    aria-pressed={sensitiveNow === 'masked'}
+                    onClick={() => void setSensitive('masked')}
+                    disabled={opDisabled || masksInDraft === 0}
+                    title={
+                      masksInDraft === 0
+                        ? '请先在截图上添加马赛克遮挡，再标记为“已打码”。'
+                        : '截图上已存在马赛克遮挡。'
+                    }
+                  >
+                    已打码
+                  </button>
+                </div>
+                <p className="muted small">
+                  当前：{sensitiveLabel(sensitiveNow)} · 编辑区中有 {masksInDraft} 处马赛克遮挡。
+                  “已打码”需要至少一处有效马赛克或遮挡；“无敏感信息”不能与马赛克并存。
+                </p>
+                <p className="muted small">
+                  修改文字、标注或截图后，敏感自查会自动回到“未检查”；确认本步前必须先完成自查。
+                </p>
+              </div>
+
+              <button
+                type="button"
+                className="btn primary ed2-confirm"
+                onClick={() => void confirmSelected()}
+                disabled={opDisabled || (selectedStep.workflowState === 'confirmed' && saveState === 'saved')}
+              >
+                <CheckCircle2 size={15} aria-hidden="true" />
+                {selectedStep.workflowState === 'confirmed' && saveState === 'saved'
+                  ? '本步已确认'
+                  : '确认本步'}
+              </button>
+              <p className="muted small">
+                确认前会由主进程重新校验：标题/正文非空、截图存在可读、敏感自查为“无敏感信息”或“已打码”，且必须先保存当前修改。确认后仍可继续编辑，任何改动都会退回“已编辑”。
+              </p>
+            </section>
+          )}
+
+          <section className="card ed2-card" aria-label="教程信息">
+            <div className="ed2-card-head">
+              <FileText size={15} aria-hidden="true" />
+              <h4>教程信息</h4>
+            </div>
+            <dl className="ed2-kv">
+              <div>
+                <dt>步骤数</dt>
+                <dd>
+                  {steps.length}（已确认 {confirmedCount}）
+                </dd>
+              </div>
+              <div>
+                <dt>标题来源</dt>
+                <dd>{sourceLabel(titleSourceNow)}</dd>
+              </div>
+              <div>
+                <dt>创建时间</dt>
+                <dd>{formatFullDate(tutorial.createdAt)}</dd>
+              </div>
+            </dl>
+            <label className="field ed2-summary-field">
+              <span>教程简介</span>
+              <textarea
+                className="ed2-textarea"
+                aria-label="教程简介"
+                rows={3}
+                maxLength={300}
+                placeholder="用一两句话说明这份教程的目标与适用场景…"
+                value={summaryDraft}
+                disabled={metaSaving === 'summary' || editingLocked}
+                onFocus={() => {
+                  metaFocusRef.current = 'summary';
+                }}
+                onBlur={() => {
+                  metaFocusRef.current = null;
+                }}
+                onChange={(event) => {
+                  summaryDraftRef.current = event.target.value;
+                  setSummaryDraft(event.target.value);
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => void saveTutorialSummary()}
+              disabled={metaSaving === 'summary' || editingLocked || summaryDraft.trim() === tutorial.summary}
+            >
+              <Save size={13} aria-hidden="true" />
+              {metaSaving === 'summary' ? '保存中…' : '保存简介'}
+            </button>
+            <p className="muted small">
+              简介来源：{sourceLabel(summarySourceNow)}。人工编辑后来源变为“人工编辑”，AI
+              不会在之后的任务中自动覆盖标题或简介。
+            </p>
+          </section>
+
+          <section className="card ed2-card" aria-label="AI 说明">
+            <div className="ed2-card-head">
+              <Sparkles size={15} aria-hidden="true" />
+              <h4>AI 初稿</h4>
+            </div>
+            {aiSettings && (!aiSettings.enabled || !aiSettings.hasKey || !aiSettings.keyAvailable) ? (
+              <>
+                <p className="ed2-warn">
+                  AI 尚未配置或未启用。当前所有步骤都保留本地模板，教程仍可正常编辑与确认。
+                </p>
+                <Link to="/settings" className="btn ghost small">
+                  前往“快捷键 / AI 助手”设置
+                </Link>
+              </>
+            ) : (
+              <p className="muted small">
+                点击“生成 AI 初稿”后，AI
+                会在后台改写仍是草稿且未被人工编辑的纯文本步骤；只发送事件摘要与步骤文字，不发送截图。失败、超时或输出不合格的批次会保留本地模板，人工编辑和已确认的步骤会被跳过。
+              </p>
+            )}
+            <p className="muted small">
+              文本来源标记始终可见：{sourceLabel('template')} / {sourceLabel('ai')} / {sourceLabel('manual')}
+              ，本步当前为“{selectedStep ? sourceLabel(selectedStep.textSource) : '—'}”。
+            </p>
+          </section>
+        </aside>
+      </div>
+
+      <Modal
+        open={regenerateOpen}
+        title="重新生成本步？"
+        onClose={() => setRegenerateOpen(false)}
+        width={500}
+        footer={
+          <>
+            <button type="button" className="btn ghost" onClick={() => setRegenerateOpen(false)}>
+              取消
+            </button>
+            <button type="button" className="btn primary" onClick={() => void runRegenerate()}>
+              <Sparkles size={14} aria-hidden="true" />
+              确认重新生成
+            </button>
+          </>
+        }
+      >
+        <div className="modal-text">
+          <p>
+            AI 将只重写本步的<strong>标题</strong>与<strong>正文</strong>
+            ，结果会替换为纯文本；本步的富文本格式与批注不会保留在当前版本中。
+          </p>
+          <p>
+            当前版本会先归档到“历史版本”，之后任意时刻都可以回滚找回。若 AI 未配置、超时、失败或输出不合格，
+            <strong>当前内容保持不变</strong>。
+          </p>
+          <p>图片、标注、敏感自查状态与步骤顺序都不会被这次操作改动。</p>
+        </div>
+      </Modal>
+
+      <Modal
+        open={splitOpen}
+        title="拆分本步"
+        onClose={() => setSplitOpen(false)}
+        width={480}
+        footer={
+          <>
+            <button type="button" className="btn ghost" onClick={() => setSplitOpen(false)}>
+              取消
+            </button>
+            <button type="button" className="btn primary" onClick={() => void confirmSplit()}>
+              在第 {splitOffset} 个字符处拆分
+            </button>
+          </>
+        }
+      >
+        <div className="modal-text">
+          <p>
+            将在正文纯文本的第 <strong>{splitOffset}</strong>{' '}
+            个字符处拆分：光标前的内容留在本步，光标后的内容成为一个新的步骤（紧跟在后面）。
+          </p>
+          <p>新步骤标题为原标题加“（续）”，不带截图与标注；两步都会被标记为“已编辑”，需要重新确认。</p>
+          <p className="muted small">
+            如需换一个位置，请先取消，然后在正文中点击目标位置，再点击“拆分本步”。
+          </p>
+        </div>
+      </Modal>
+
+      <Modal
+        open={historyOpen}
+        title="历史版本"
+        onClose={() => setHistoryOpen(false)}
+        width={640}
+        footer={
+          <button type="button" className="btn ghost" onClick={() => setHistoryOpen(false)}>
+            关闭
+          </button>
+        }
+      >
+        <div className="ed2-history">
+          {historyLoading && <LoadingBlock label="正在读取历史版本…" />}
+          {!historyLoading && revisions && revisions.length === 0 && (
+            <p className="muted">
+              这一步还没有历史版本。每次编辑保存、合并、拆分或重新生成后，旧版本都会归档在这里。
+            </p>
+          )}
+          {!historyLoading &&
+            revisions?.map((revision) => (
+              <div className="ed2-rev-item" key={revision.id}>
+                <div className="ed2-rev-head">
+                  <strong>{revision.title || '未命名步骤'}</strong>
+                  <span className="muted small">
+                    v{revision.revisionNo} · {REASON_LABELS[revision.reason] ?? revision.reason} ·{' '}
+                    {formatFullDate(revision.createdAt)}
+                  </span>
+                </div>
+                <p className="ed2-rev-text">{revision.plainText || '（无正文）'}</p>
+                <div className="ed2-rev-foot">
+                  <span className="chip source">{sourceLabel(revision.textSource)}</span>
+                  <button
+                    type="button"
+                    className="btn ghost small"
+                    onClick={() => void rollbackTo(revision.id)}
+                    disabled={busy !== null || editingLocked}
+                  >
+                    <RotateCcw size={13} aria-hidden="true" />
+                    回滚到这一版
+                  </button>
+                </div>
+              </div>
+            ))}
+          <p className="muted small">
+            回滚只恢复标题与正文，不会恢复截图、标注或敏感自查状态；当前版本在回滚前也会自动归档。
+          </p>
+        </div>
+      </Modal>
+    </div>
   );
 }

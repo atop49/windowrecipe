@@ -123,6 +123,13 @@ CREATE INDEX idx_ai_runs_tutorial ON ai_runs(tutorial_id, created_at DESC);
 CREATE INDEX idx_export_jobs_tutorial ON export_jobs(tutorial_id, created_at DESC);
 `;
 
-export const MIGRATIONS: Migration[] = [{ version: 1, name: 'initial_schema', sql: MIGRATION_001_SQL }];
+const MIGRATION_002_SQL = `
+ALTER TABLE steps ADD COLUMN confirmed_at INTEGER;
+`;
+
+export const MIGRATIONS: Migration[] = [
+  { version: 1, name: 'initial_schema', sql: MIGRATION_001_SQL },
+  { version: 2, name: 'step_confirmed_at', sql: MIGRATION_002_SQL },
+];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

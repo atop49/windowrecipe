@@ -1,4 +1,6 @@
-# 迭代一测试报告
+# WindowRecipe 测试报告（迭代一、迭代二）
+
+> 阅读说明：§1–§10 是 2026-12-17 下午迭代一收尾时的事实记录，保持原文不回改；**迭代二（编辑器、标注、AI 初稿、状态机）的验证结果与边界见 §11**。两轮范围与结论分开表述，当前完成度以 §11 与 `README.md`、`docs/iterations/iter-2.md` 为准。
 
 - 项目：WindowRecipe 桌面操作捕获与 AI 图文教程制作工具
 - 测试日期：2026-12-17
@@ -153,3 +155,47 @@ npm run package
 
 - 已准备 `docs/evidence/iter-1/rehearsal/5min-rehearsal-script.md`：含前检查、0:00–5:00 十段动作/预期/口播稿、彩排后本人签名记录表；它把上述 38/38 主链路放进 5 分钟节奏并补齐讲解与边界说明。
 - **状态：待作者本人完成**。AI 不能替代本人出镜口述与签字确认；完成并填写记录表后，才可将此项记为“人工彩排完成”。在此之前，迭代一可视为“功能与自动化验证通过、人工口述彩排待本人执行”。
+
+## 11. 迭代二验证记录（2026-12-17 18:00–18:45）
+
+> 迭代二范围：Tiptap 富文本、批注、Konva 图片标注、步骤排序/合并/拆分/换图、状态机与确认门禁、历史版本/回滚、AI 设置与加密 Key、AI 初稿流水线/封面/重新生成/回退/取消/人工内容保护、运行记录。**导出前预检与 PDF/HTML/Markdown 导出调整至迭代三，本轮未实现、未测试。**
+
+### 11.1 自动化结果
+
+| 项目 | 结果 | 证据 |
+| --- | --- | --- |
+| 格式 / 静态检查 | `npm run format`（已格式化）、`npm run lint`、`npm run typecheck` 全部通过 | 终端输出 |
+| 单元测试 | **74 项通过 / 5 个文件**：shared 19、iteration2 规则 17、aiClient 11、db 7、recording 20 | `npm test` |
+| 生产构建与 verify | `npm run verify` 通过（含 UIA 助手重建） | 终端输出 |
+| 主 E2E | **42 项断言通过**，无未捕获页面错误 | `tests/e2e-artifacts/last-run.json` 与截图（已忽略，不入库） |
+| AI E2E（开发版） | **25 项断言通过** | `tests/e2e-artifacts/ai-last-run.json` |
+| AI E2E（打包版 `win-unpacked`） | **25 项断言通过**，通过 `WR_E2E_EXE` 指向打包版 exe、`WR_E2E_OUT=docs/evidence/iter-2/packaged-ai` 输出证据 | `docs/evidence/iter-2/packaged-ai/`（5 张 PNG + `ai-last-run.json`） |
+| 打包 | `npm run package` 成功；`release/WindowRecipe-1.0.0-x64-setup.exe` 128,642,811 字节，SHA-256 `94D82DA9C96BBAFA3AA37174376317B212A2BDE8045FAEFC04A0C7BF3E5C8269`，2026-12-17 18:40:16 | `_work/package-iter2.log` |
+| 打包版彩排（备用热键） | **42/42 断言通过**，34,554 ms；热键 60/17/21/38 ms；内存均值 600.9 MB、CPU 约 0.9% 整机、空闲 751.3 MB | `docs/evidence/iter-2/rehearsal/`（`rehearsal-result.json` + 00–09 PNG） |
+
+### 11.2 AI E2E 三段覆盖（开发版与打包版结果一致）
+
+- **A 失败回退与手工重试**：mock 返回 HTTP 500 → 编辑器在 AI 完成前已打开并存在本地模板草稿；失败后步骤保留模板标题/描述、`ai_state=fallback`、封面保持模板、不生成 AI 封面；`ai_runs` 记 `draft/failed/AI_SERVER`；手工点“生成 AI 初稿”重试成功 → 步骤 `workflow_state=ai_draft`、`ai_state=applied`、`text_source=ai`、`revision+1`；教程标题与简介变为 AI 来源；运行记录同时保留失败与成功历史。
+- **B 运行中人工编辑保护**：mock 延迟期间通过 UI 修改教程标题与步骤标题并保存完成（AI 仍在运行）；返回后人工改过的步骤保留人工标题/正文与 `edited`，未被 AI 静默覆盖；未人工编辑步骤正常由 AI 写入；人工改过的教程标题保留，未修改的教程简介由 AI 写入；`ai_runs` 统计请求 2 步、成功 1 步、跳过 1 步。
+- **C 取消任务**：AI 运行中点击“取消任务” → 步骤保留本地模板原文、不残留 `generating`；`ai_runs` 状态 `cancelled`；不生成 AI 封面；页面无未捕获错误（0）。
+
+### 11.3 半自动 UI 走查（开发版 CDP + mock AI）
+
+- **富文本**：加粗、颜色（`#1D4ED8`）、高亮（`#FEF08A`）、批注写入 ProseMirror JSON，批注条目与 `comment` mark 的 `commentId` 对应，重开教程后仍在；**标注**：矩形、马赛克（不透明块）、箭头与文字创建/移动/缩放/锁定/删除通过，坐标以原图像素保存（150% DPI）；**状态**：修改敏感自查→无敏感信息→确认后 `confirmed` 且 revision 不变；再改文字回退 `edited`、revision+1、确认时间清空；**结构操作**：拆分得到“（续）”步骤（无截图）、合并保留首步并吸收后步、上移/下移、删除与撤销、替换截图后重置敏感状态全部通过；**版本**：历史抽屉回滚后正文恢复、来源回退、当前版本归档 `rollback`、revision+1；**重新生成本步**：二次确认弹窗明确“替换为纯文本并归档”，成功返回 AI 初稿（`ai_draft/ai/applied/revision+1`），模拟 HTTP 500 时原文不变、提示“AI 暂不可用，当前版本未改动”，`ai_runs` 记失败。脚本位于 `_work/ui-test2*.mjs`（未入库）。
+- 走查中发现的偏差均为**测试断言问题**（例如 `AiRunRecord` 不含 `phase` 字段、PowerShell 热键被已安装实例占用、`Split` 未移动光标导致位置为文末），修正测试方式后通过；未发现阻断功能缺陷。期间把窗口热键失败原因定位为已安装实例 PID 6032 占用默认三组热键；未结束该进程，改用 API 启动录制（功能测试）与备用热键（彩排）。
+
+### 11.4 边界与未验证项（不得略过）
+
+1. **真实外部 AI 服务未验收**（DeepSeek 等）：自动化使用本地 mock，验证协议/超时/重试/错误分支和人工保护，不代表真实供应商的兼容性、配额与限流。
+2. **导出、预检、烘焙未实现**；PDF/HTML/Markdown 未测试。属于迭代三。
+3. 迭代二未重跑安装版干净默认数据目录验收；已安装副本仍是迭代一版本。新安装包已构建，打包版 `win-unpacked` 已通过 AI E2E 25/25 与彩排 42/42（备用热键）。
+4. 真实现代记事本/WinUI、真实密码框、多显示器/不同缩放、长时稳定性、崩溃/断电恢复未验收；现有性能基准（P95 414.03 ms）为迭代一数据，截图链路在迭代二未修改。
+5. 示例教程的步骤都有演示用富文本/批注，批量 AI 初稿按守卫跳过它们；需要使用新录制教程体验批量 AI 改写，或使用显式“重新生成本步”。标题单独修改只置 `workflow_state=edited`，不改 `text_source`；改正文纯文本才置 `source=manual`。
+6. 作者本人 5 分钟口述彩排、全新 Windows 账户/VM 验收仍未完成。
+
+### 11.5 复现要点
+
+- 主测试环境：`npm run build && npm run test:e2e && npm run test:e2e:ai`（AI E2E 自行启动本地 mock，随机端口与临时 `WR_USER_DATA_DIR`，不需要真实 Key）。
+- 打包版 AI E2E：`$env:WR_E2E_EXE="D:\个人作品\windowrecipe\release\win-unpacked\WindowRecipe.exe"; $env:WR_E2E_OUT="D:\个人作品\windowrecipe\docs\evidence\iter-2\packaged-ai"; npm run test:e2e:ai`。
+- 打包版彩排：`$env:WR_REHEARSAL_ALT_HOTKEYS="1"; $env:WR_REHEARSAL_PORT="9337"; $env:WR_REHEARSAL_EVID="docs/evidence/iter-2/rehearsal"; npm run test:rehearsal`（需先 `npm run package`；ALT 热键用于避开用户已安装实例占用的默认热键）。
+- 真实用户请通过设置页配置 AI；无 Key 时全部功能仍可人工完成与确认。

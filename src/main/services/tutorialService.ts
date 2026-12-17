@@ -63,6 +63,16 @@ export class TutorialService {
     return updated;
   }
 
+  /** 手动简介只接受非空短文本；标题与简介的人工编辑会锁定来源，AI 后续不覆盖。 */
+  updateSummary(id: string, rawSummary: string): Tutorial {
+    this.assertId(id);
+    const summary = rawSummary.trim();
+    if (summary.length > 300) throw new AppError('VALIDATION_FAILED', '教程简介不能超过 300 个字符。');
+    const updated = this.tutorials.setSummary(id, summary, this.now());
+    if (!updated) throw new AppError('NOT_FOUND', '教程不存在或已删除。');
+    return updated;
+  }
+
   softDelete(id: string): { deleted: true } {
     this.assertId(id);
     const tutorial = this.tutorials.get(id);

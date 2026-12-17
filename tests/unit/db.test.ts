@@ -71,10 +71,14 @@ function step(tutorialId: string, index: number, overrides: Partial<Step> = {}):
 }
 
 describe('数据库迁移与连接', () => {
-  it('全新数据库迁移到 v1，创建 7 张表与全部索引，并开启外键', () => {
+  it('全新数据库迁移到最新版本，创建 7 张表与全部索引，并开启外键', () => {
     const db = openMemory();
-    expect(db.pragma('user_version', { simple: true })).toBe(1);
+    expect(db.pragma('user_version', { simple: true })).toBe(MIGRATIONS[MIGRATIONS.length - 1]!.version);
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
+    const stepColumns = (db.prepare('PRAGMA table_info(steps)').all() as { name: string }[]).map(
+      (column) => column.name,
+    );
+    expect(stepColumns).toContain('confirmed_at');
     const tables = (
       db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all() as {
         name: string;
@@ -104,8 +108,10 @@ describe('数据库迁移与连接', () => {
     const dir = mkdtempSync(join(tmpdir(), 'wr-migration-'));
     tempDirs.push(dir);
     const file = join(dir, 'windowrecipe.db');
-    const first = openDatabase(file);
+    // 先以只含 v1 的迁移脚本造出一个真实的 v1 数据库，再走升级路径。
+    const first = openDatabase(file, { now: () => NOW, migrations: [MIGRATIONS[0]!] });
     new TutorialRepository(first.db).insert(tutorial());
+    expect(first.db.pragma('user_version', { simple: true })).toBe(1);
     first.db.close();
 
     const backupDir = join(dir, 'backups');

@@ -88,6 +88,31 @@ export class TutorialRepository {
     return result.changes === 0 ? null : this.get(id);
   }
 
+  setSummary(id: string, summary: string, now: number): Tutorial | null {
+    const result = this.db
+      .prepare(
+        `UPDATE tutorials SET summary = ?, summary_source = 'manual', updated_at = ? WHERE id = ? AND deleted_at IS NULL`,
+      )
+      .run(summary, now, id);
+    return result.changes === 0 ? null : this.get(id);
+  }
+
+  /** AI 封面只在标题/简介仍来自模板时写过，人工内容永不被自动改写。 */
+  setAiCover(id: string, title: string, summary: string, now: number): boolean {
+    const result = this.db
+      .prepare(
+        `UPDATE tutorials SET
+           title = CASE WHEN title_source = 'template' THEN ? ELSE title END,
+           title_source = CASE WHEN title_source = 'template' THEN 'ai' ELSE title_source END,
+           summary = CASE WHEN summary_source = 'template' THEN ? ELSE summary END,
+           summary_source = CASE WHEN summary_source = 'template' THEN 'ai' ELSE summary_source END,
+           updated_at = ?
+         WHERE id = ? AND deleted_at IS NULL`,
+      )
+      .run(title, summary, now, id);
+    return result.changes > 0;
+  }
+
   softDelete(id: string, now: number): boolean {
     const result = this.db
       .prepare('UPDATE tutorials SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL')

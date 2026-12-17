@@ -31,6 +31,8 @@ export const stepSchema = z
     aiState: aiStateSchema,
     textSource: textSourceSchema,
     sensitiveReview: sensitiveReviewSchema,
+    /** 最近一次通过确认门禁的时间；内容改动后清空（仍为草稿/编辑态时为空）。 */
+    confirmedAt: z.number().int().nonnegative().nullable().default(null),
     revision: z.number().int().min(1),
     context: stepContextSchema,
     mergedIntoStepId: z.string().nullable(),
@@ -69,6 +71,7 @@ export type NewStepInput = Omit<
   | 'revision'
   | 'mergedIntoStepId'
   | 'deletedAt'
+  | 'confirmedAt'
 > & {
   richText: RichTextDoc;
   annotation?: AnnotationJson;
@@ -91,5 +94,6 @@ export function buildStep(input: NewStepInput): Step {
     revision: 1,
     mergedIntoStepId: null,
     deletedAt: null,
+    confirmedAt: null,
   });
 }

@@ -6,7 +6,17 @@ import { IPC, type AppInfo } from '../shared/types';
 import type { RecordingController } from './recording/controller';
 import type { SampleService } from './services/sampleService';
 import type { HotkeyService } from './services/hotkeyService';
+import type { StepService } from './services/stepService';
+import type { AiDraftService } from './services/ai/aiDraftService';
+import type { AiSettingsService } from './services/ai/aiSettingsService';
+import type { AiRunRepository } from './db/aiRunRepository';
 import { PURGE_CONFIRMATION, TUTORIAL_ID_RE, type TutorialService } from './services/tutorialService';
+import type {
+  AiSettingsPatch,
+  StepContentPatch,
+  StepMergeInput,
+  StepReplaceScreenshotInput,
+} from '../shared/types';
 
 export interface IpcDependencies {
   appInfo(): AppInfo;
@@ -14,10 +24,79 @@ export interface IpcDependencies {
   samples: SampleService;
   recording: RecordingController;
   hotkeys: HotkeyService;
+  steps: StepService;
+  ai: AiDraftService;
+  aiSettings: AiSettingsService;
+  aiRuns: AiRunRepository;
 }
 
 const idSchema = z.string().regex(TUTORIAL_ID_RE, '教程编号格式不正确');
 const titleSchema = z.string().min(1, '标题不能为空').max(80, '标题不能超过 80 个字符');
+const summarySchema = z.string().max(300, '教程简介不能超过 300 个字符');
+const stepIdSchema = z.string().regex(/^stp_[a-z0-9]{12}$/, '步骤编号格式不正确');
+const revisionSchema = z.number().int().min(1, '修订号不合法');
+const stepPatchSchema = z
+  .object({
+    title: z.string().max(80).optional(),
+    richTextJson: z.unknown().optional(),
+    annotationJson: z.unknown().optional(),
+  })
+  .strict()
+  .refine(
+    (value) =>
+      value.title !== undefined || value.richTextJson !== undefined || value.annotationJson !== undefined,
+    {
+      message: '至少提供一项要修改的内容',
+    },
+  );
+const sensitiveSchema = z.enum(['unchecked', 'none', 'masked']);
+const mergeInputSchema = z
+  .object({
+    tutorialId: z.string().regex(TUTORIAL_ID_RE),
+    primaryId: stepIdSchema,
+    secondaryId: stepIdSchema,
+    basePrimary: revisionSchema,
+    baseSecondary: revisionSchema,
+  })
+  .strict();
+const splitInputSchema = z
+  .object({
+    tutorialId: z.string().regex(TUTORIAL_ID_RE),
+    stepId: stepIdSchema,
+    baseRevision: revisionSchema,
+    splitAt: z.number().int().min(0).max(50_000),
+  })
+  .strict();
+const replaceScreenshotSchema = z
+  .object({
+    stepId: stepIdSchema,
+    baseRevision: revisionSchema,
+    newScreenshotPath: z.string().min(1).max(400),
+    width: z.number().int().positive().max(100_000),
+    height: z.number().int().positive().max(100_000),
+  })
+  .strict();
+const reorderSchema = z
+  .object({
+    tutorialId: z.string().regex(TUTORIAL_ID_RE),
+    orderedIds: z.array(stepIdSchema).max(1000),
+  })
+  .strict();
+const aiSettingsPatchSchema = z
+  .object({
+    baseUrl: z.string().max(500).optional(),
+    model: z.string().max(100).optional(),
+    enabled: z.boolean().optional(),
+    autoDraft: z.boolean().optional(),
+    sendWindowTitle: z.boolean().optional(),
+    apiKey: z.string().max(500).optional(),
+    clearKey: z.boolean().optional(),
+  })
+  .strict();
+const aiRunsListSchema = z
+  .object({ tutorialId: z.string().regex(TUTORIAL_ID_RE).optional() })
+  .strict()
+  .optional();
 
 const listInputSchema = z
   .object({
@@ -75,6 +154,12 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IPC.tutorialsRename, (id, title) =>
     deps.tutorials.rename(parseWith(idSchema, id, '教程编号'), parseWith(titleSchema, title, '教程标题')),
   );
+  handle(IPC.tutorialsUpdateSummary, (id, summary) =>
+    deps.tutorials.updateSummary(
+      parseWith(idSchema, id, '教程编号'),
+      parseWith(summarySchema, summary, '教程简介'),
+    ),
+  );
   handle(IPC.tutorialSoftDelete, (id) => deps.tutorials.softDelete(parseWith(idSchema, id, '教程编号')));
   handle(IPC.tutorialRestore, (id) => deps.tutorials.restore(parseWith(idSchema, id, '教程编号')));
   handle(IPC.tutorialPurge, (id, confirmation) => {
@@ -103,6 +188,83 @@ export function registerIpc(deps: IpcDependencies): void {
     return deps.hotkeys.tryRegister(parsed.action as (typeof HOTKEY_ACTIONS)[number], parsed.accelerator);
   });
   handle(IPC.hotkeysRetry, () => deps.hotkeys.retry());
+
+  // ---------- 步骤编辑 / 状态机 / 敏感自查 ----------
+  handle(IPC.stepUpdate, (id, baseRevision, patch) =>
+    deps.steps.updateContent(
+      parseWith(stepIdSchema, id, '步骤编号'),
+      parseWith(revisionSchema, baseRevision, '修订号'),
+      parseWith(stepPatchSchema, patch, '步骤修改') as StepContentPatch,
+    ),
+  );
+  handle(IPC.stepConfirm, (id, baseRevision) =>
+    deps.steps.confirm(
+      parseWith(stepIdSchema, id, '步骤编号'),
+      parseWith(revisionSchema, baseRevision, '修订号'),
+    ),
+  );
+  handle(IPC.stepSetSensitive, (id, baseRevision, value) =>
+    deps.steps.setSensitive(
+      parseWith(stepIdSchema, id, '步骤编号'),
+      parseWith(revisionSchema, baseRevision, '修订号'),
+      parseWith(sensitiveSchema, value, '敏感自查状态'),
+    ),
+  );
+  handle(IPC.stepReorder, (tutorialId, orderedIds) => {
+    const parsed = parseWith(reorderSchema, { tutorialId, orderedIds }, '步骤排序');
+    return deps.steps.reorder(parsed.tutorialId, parsed.orderedIds);
+  });
+  handle(IPC.stepMerge, (input) =>
+    deps.steps.merge(parseWith(mergeInputSchema, input, '合并参数') as StepMergeInput),
+  );
+  handle(IPC.stepSplit, (input) => {
+    const parsed = parseWith(splitInputSchema, input, '拆分参数');
+    return deps.steps.split(parsed);
+  });
+  handle(IPC.stepDelete, (id, baseRevision) =>
+    deps.steps.deleteStep(
+      parseWith(stepIdSchema, id, '步骤编号'),
+      parseWith(revisionSchema, baseRevision, '修订号'),
+    ),
+  );
+  handle(IPC.stepRestoreDeleted, (id) => deps.steps.restoreDeleted(parseWith(stepIdSchema, id, '步骤编号')));
+  handle(IPC.stepListRevisions, (stepId) =>
+    deps.steps.listRevisions(parseWith(stepIdSchema, stepId, '步骤编号')),
+  );
+  handle(IPC.stepRollback, (id, revisionId, baseRevision) =>
+    deps.steps.rollback(
+      parseWith(stepIdSchema, id, '步骤编号'),
+      parseWith(z.string().regex(/^rev_[a-z0-9]{12}$/, '版本编号格式不正确'), revisionId, '版本编号'),
+      parseWith(revisionSchema, baseRevision, '修订号'),
+    ),
+  );
+  handle(IPC.stepReplaceScreenshot, (input) =>
+    deps.steps.replaceScreenshot(
+      parseWith(replaceScreenshotSchema, input, '替换截图参数') as StepReplaceScreenshotInput,
+    ),
+  );
+  handle(IPC.stepRegenerate, (id, baseRevision) =>
+    deps.ai.regenerateStep(
+      parseWith(stepIdSchema, id, '步骤编号'),
+      parseWith(revisionSchema, baseRevision, '修订号'),
+    ),
+  );
+
+  // ---------- AI 设置 / 生成 / 运行记录 ----------
+  handle(IPC.aiSettingsGet, () => deps.aiSettings.getView());
+  handle(IPC.aiSettingsUpdate, (patch) =>
+    deps.aiSettings.update(parseWith(aiSettingsPatchSchema, patch, 'AI 设置') as AiSettingsPatch),
+  );
+  handle(IPC.aiTestConnection, () => deps.aiSettings.testConnection());
+  handle(IPC.aiGenerateDraft, (tutorialId) =>
+    deps.ai.startManualDraft(parseWith(idSchema, tutorialId, '教程编号')),
+  );
+  handle(IPC.aiCancel, (tutorialId) => deps.ai.cancel(parseWith(idSchema, tutorialId, '教程编号')));
+  handle(IPC.aiJobState, (tutorialId) => deps.ai.getProgress(parseWith(idSchema, tutorialId, '教程编号')));
+  handle(IPC.aiRunsList, (input) => {
+    const parsed = parseWith(aiRunsListSchema, input, '查询条件');
+    return deps.aiRuns.listRecent(parsed?.tutorialId);
+  });
 }
 
 /** 供 main 进程清理 handler（测试或热重载时使用）。 */

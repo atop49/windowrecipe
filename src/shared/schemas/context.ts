@@ -33,6 +33,8 @@ export const stepContextSchema = z
     maskFallback: z.enum(['full_image']).nullable().optional(),
     sampleKey: z.string().max(40).optional(),
     manual: z.boolean().optional(),
+    /** 本步骤由拆分产生时，记录来源步骤 id（只用于展示与审计）。 */
+    splitFromStepId: z.string().max(64).optional(),
     /** 最近一次点击的物理坐标与时间：仅在录制内存中用于合并判断，也冗余落库便于审计。 */
     lastClickTs: z.number().int().nonnegative().optional(),
     lastClickX: finite.optional(),

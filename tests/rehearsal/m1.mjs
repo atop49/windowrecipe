@@ -1,5 +1,7 @@
-// 迭代一 M1 现场彩排执行器（真实热键、真实鼠标/键盘、真实截图；非 E2E 断言脚本的简单重复）。
+// 现场彩排执行器（真实热键、真实鼠标/键盘、真实截图；M1 录制闭环回归 + 迭代二编辑器冒烟）。
 // 运行：npm run test:rehearsal（默认对 release/win-unpacked 做彩排，独立数据目录）；安装版干净环境见 README 与测试报告。
+// 若机器上已有另一份 WindowRecipe 占用默认 Ctrl+Alt+R/S/P，可设 WR_REHEARSAL_ALT_HOTKEYS=1，
+// 脚本会先通过应用 API 注册 Control+Alt+Shift+F9/F10/F11，再发送真实系统按键。
 import { chromium, _electron as electron } from 'playwright';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -24,6 +26,33 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.rmSync(DATA, { recursive: true, force: true });
 fs.mkdirSync(EVID, { recursive: true });
 
+const ALT_HOTKEYS = process.env.WR_REHEARSAL_ALT_HOTKEYS === '1';
+const HK = ALT_HOTKEYS
+  ? {
+      shift: true,
+      startVk: '0x78',
+      stopVk: '0x79',
+      pauseVk: '0x7A',
+      startLabel: 'Ctrl+Alt+Shift+F9',
+      stopLabel: 'Ctrl+Alt+Shift+F10',
+      pauseLabel: 'Ctrl+Alt+Shift+F11',
+      startAccel: 'Control+Alt+Shift+F9',
+      stopAccel: 'Control+Alt+Shift+F10',
+      pauseAccel: 'Control+Alt+Shift+F11',
+    }
+  : {
+      shift: false,
+      startVk: '0x52',
+      stopVk: '0x53',
+      pauseVk: '0x50',
+      startLabel: 'Ctrl+Alt+R',
+      stopLabel: 'Ctrl+Alt+S',
+      pauseLabel: 'Ctrl+Alt+P',
+      startAccel: 'Control+Alt+R',
+      stopAccel: 'Control+Alt+S',
+      pauseAccel: 'Control+Alt+P',
+    };
+
 const cleanEnv = { ...process.env };
 delete cleanEnv.ELECTRON_RUN_AS_NODE;
 
@@ -41,8 +70,8 @@ const psHotkey = (vk) =>
     'public class RecKbd { [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra); }',
     '"@',
     '$t = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); [Console]::Out.WriteLine("sentAt=$t")',
-    `[RecKbd]::keybd_event(0x11,0,0,[UIntPtr]::Zero); [RecKbd]::keybd_event(0x12,0,0,[UIntPtr]::Zero); [RecKbd]::keybd_event(${vk},0,0,[UIntPtr]::Zero)`,
-    `Start-Sleep -Milliseconds 70; [RecKbd]::keybd_event(${vk},0,2,[UIntPtr]::Zero); [RecKbd]::keybd_event(0x12,0,2,[UIntPtr]::Zero); [RecKbd]::keybd_event(0x11,0,2,[UIntPtr]::Zero)`,
+    `[RecKbd]::keybd_event(0x11,0,0,[UIntPtr]::Zero); [RecKbd]::keybd_event(0x12,0,0,[UIntPtr]::Zero);${HK.shift ? ' [RecKbd]::keybd_event(0x10,0,0,[UIntPtr]::Zero);' : ''} [RecKbd]::keybd_event(${vk},0,0,[UIntPtr]::Zero)`,
+    `Start-Sleep -Milliseconds 70; [RecKbd]::keybd_event(${vk},0,2,[UIntPtr]::Zero);${HK.shift ? ' [RecKbd]::keybd_event(0x10,0,2,[UIntPtr]::Zero);' : ''} [RecKbd]::keybd_event(0x12,0,2,[UIntPtr]::Zero); [RecKbd]::keybd_event(0x11,0,2,[UIntPtr]::Zero)`,
   ].join('\n');
 
 async function hotkeyAndWait(page, vk, expect, timeoutMs = 5000) {
@@ -250,10 +279,32 @@ try {
   const editY = Math.round(T + (B - T) * 0.6);
   await sleep(450);
 
+  if (ALT_HOTKEYS) {
+    await phase('注册备用全局热键', async () => {
+      for (const [action, accelerator] of [
+        ['start', HK.startAccel],
+        ['stop', HK.stopAccel],
+        ['pause', HK.pauseAccel],
+      ]) {
+        const r = await api(
+          async ({ action, accelerator }) =>
+            await window.windowRecipe.hotkeys.tryRegister(action, accelerator),
+          { action, accelerator },
+        );
+        check(
+          `${accelerator} 已注册`,
+          r.ok && r.value.items.find((i) => i.action === action)?.registered === true,
+          JSON.stringify(r.error ?? ''),
+        );
+      }
+      results.environment.hotkeys = 'alternative:Control+Alt+Shift+F9/F10/F11';
+    });
+  }
+
   // 4. 热键开始：目标窗口在前台，贴近真实演示（不把应用自身当作被演示窗口）
   const startHotkey = await phase('热键开始录制', async () => {
-    const h = await hotkeyAndWait(main, '0x52', 'recording', 5000);
-    check('Ctrl+Alt+R 进入 recording', h.state.status === 'recording');
+    const h = await hotkeyAndWait(main, HK.startVk, 'recording', 5000);
+    check(`${HK.startLabel} 进入 recording`, h.state.status === 'recording');
     return h;
   });
   results.metrics.hotkeyStartMs = startHotkey.latencyMs;
@@ -375,8 +426,8 @@ try {
 
   // 7. 暂停 / 继续（真实热键）；暂停期间点击不产生步骤
   const pauseHotkey = await phase('暂停录制', async () => {
-    const h = await hotkeyAndWait(main, '0x50', 'paused', 5000);
-    check('Ctrl+Alt+P 进入 paused', h.state.status === 'paused');
+    const h = await hotkeyAndWait(main, HK.pauseVk, 'paused', 5000);
+    check(`${HK.pauseLabel} 进入 paused`, h.state.status === 'paused');
     return h;
   });
   await sleep(350);
@@ -401,8 +452,8 @@ try {
     check('暂停期间点击未生成新步骤', after === beforePauseClick, `${beforePauseClick} -> ${after}`);
   });
   const resumeHotkey = await phase('继续录制', async () => {
-    const h = await hotkeyAndWait(main, '0x50', 'recording', 5000);
-    check('再次 Ctrl+Alt+P 返回 recording', h.state.status === 'recording');
+    const h = await hotkeyAndWait(main, HK.pauseVk, 'recording', 5000);
+    check(`再次 ${HK.pauseLabel} 返回 recording`, h.state.status === 'recording');
     return h;
   });
   results.metrics.hotkeyResumeMs = resumeHotkey.latencyMs;
@@ -455,8 +506,8 @@ try {
 
   // 10. 热键停止 → 自动打开新教程编辑器
   const stopHotkey = await phase('热键停止录制', async () => {
-    const h = await hotkeyAndWait(main, '0x53', 'idle', 8000);
-    check('Ctrl+Alt+S 回到 idle', h.state.status === 'idle');
+    const h = await hotkeyAndWait(main, HK.stopVk, 'idle', 8000);
+    check(`${HK.stopLabel} 回到 idle`, h.state.status === 'idle');
     return h;
   });
   results.metrics.hotkeyStopMs = stopHotkey.latencyMs;
@@ -470,8 +521,13 @@ try {
       await sleep(150);
     }
     check('停止后自动跳转到新教程编辑器', entered, main.url());
-    await main.locator('.title-input').waitFor({ timeout: 8000 });
+    await main.locator('input[aria-label="教程标题"]').waitFor({ timeout: 8000 });
+    await main.locator('.ProseMirror').first().waitFor({ timeout: 8000 });
     await sleep(700);
+    check(
+      '迭代二编辑器（Tiptap 正文 + 标注画布）已加载',
+      (await main.locator('.ProseMirror').count()) === 1 && (await main.locator('canvas').count()) > 0,
+    );
     const r = await getTutorial();
     // tutorials.get 返回 { tutorial, steps }，不是扁平的 TutorialDetail。
     const t = r.value.tutorial;

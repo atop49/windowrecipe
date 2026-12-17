@@ -2,10 +2,19 @@ import { contextBridge, ipcRenderer } from 'electron';
 import {
   IPC,
   type ActionErrorPayload,
+  type AiJobProgress,
+  type AiRunRecord,
+  type AiSettingsPatch,
+  type AiSettingsView,
   type AppInfo,
   type HotkeysView,
   type RecordingState,
   type Result,
+  type StepContentPatch,
+  type StepMergeInput,
+  type StepReplaceScreenshotInput,
+  type StepRevisionView,
+  type StepSplitInput,
   type TutorialDetail,
   type TutorialListInput,
   type TutorialSummary,
@@ -13,6 +22,7 @@ import {
 } from '../shared/types';
 import type { HotkeyAction } from '../shared/constants';
 import type { Step } from '../shared/schemas/step';
+import type { SensitiveReview } from '../shared/types';
 import type { SampleLoadResult, SampleMeta } from '../shared/schemas/tutorial';
 import type { Tutorial } from '../shared/schemas/tutorial';
 
@@ -46,6 +56,8 @@ const api: WindowRecipeApi = {
     get: (id: string) => ipcRenderer.invoke(IPC.tutorialsGet, id) as Promise<Result<TutorialDetail>>,
     rename: (id: string, title: string) =>
       ipcRenderer.invoke(IPC.tutorialsRename, id, title) as Promise<Result<Tutorial>>,
+    updateSummary: (id: string, summary: string) =>
+      ipcRenderer.invoke(IPC.tutorialsUpdateSummary, id, summary) as Promise<Result<Tutorial>>,
     softDelete: (id: string) =>
       ipcRenderer.invoke(IPC.tutorialSoftDelete, id) as Promise<Result<{ deleted: true }>>,
     restore: (id: string) => ipcRenderer.invoke(IPC.tutorialRestore, id) as Promise<Result<Tutorial>>,
@@ -72,6 +84,46 @@ const api: WindowRecipeApi = {
       ipcRenderer.invoke(IPC.hotkeysTryRegister, action, accelerator) as Promise<Result<HotkeysView>>,
     retry: () => ipcRenderer.invoke(IPC.hotkeysRetry) as Promise<Result<HotkeysView>>,
     onStateChange: (callback) => subscribe<HotkeysView>(IPC.hotkeysStateEvent, callback),
+  },
+  steps: {
+    update: (id: string, baseRevision: number, patch: StepContentPatch) =>
+      ipcRenderer.invoke(IPC.stepUpdate, id, baseRevision, patch) as Promise<Result<Step>>,
+    confirm: (id: string, baseRevision: number) =>
+      ipcRenderer.invoke(IPC.stepConfirm, id, baseRevision) as Promise<Result<Step>>,
+    setSensitive: (id: string, baseRevision: number, value: SensitiveReview) =>
+      ipcRenderer.invoke(IPC.stepSetSensitive, id, baseRevision, value) as Promise<Result<Step>>,
+    reorder: (tutorialId: string, orderedIds: string[]) =>
+      ipcRenderer.invoke(IPC.stepReorder, tutorialId, orderedIds) as Promise<Result<Step[]>>,
+    merge: (input: StepMergeInput) => ipcRenderer.invoke(IPC.stepMerge, input) as Promise<Result<Step[]>>,
+    split: (input: StepSplitInput) => ipcRenderer.invoke(IPC.stepSplit, input) as Promise<Result<Step[]>>,
+    delete: (id: string, baseRevision: number) =>
+      ipcRenderer.invoke(IPC.stepDelete, id, baseRevision) as Promise<Result<Step[]>>,
+    restoreDeleted: (id: string) => ipcRenderer.invoke(IPC.stepRestoreDeleted, id) as Promise<Result<Step[]>>,
+    listRevisions: (stepId: string) =>
+      ipcRenderer.invoke(IPC.stepListRevisions, stepId) as Promise<Result<StepRevisionView[]>>,
+    rollback: (id: string, revisionId: string, baseRevision: number) =>
+      ipcRenderer.invoke(IPC.stepRollback, id, revisionId, baseRevision) as Promise<Result<Step>>,
+    replaceScreenshot: (input: StepReplaceScreenshotInput) =>
+      ipcRenderer.invoke(IPC.stepReplaceScreenshot, input) as Promise<Result<Step>>,
+    regenerate: (id: string, baseRevision: number) =>
+      ipcRenderer.invoke(IPC.stepRegenerate, id, baseRevision) as Promise<Result<Step>>,
+  },
+  ai: {
+    settings: () => ipcRenderer.invoke(IPC.aiSettingsGet) as Promise<Result<AiSettingsView>>,
+    updateSettings: (patch: AiSettingsPatch) =>
+      ipcRenderer.invoke(IPC.aiSettingsUpdate, patch) as Promise<Result<AiSettingsView>>,
+    testConnection: () => ipcRenderer.invoke(IPC.aiTestConnection) as Promise<Result<AiSettingsView>>,
+    generateDraft: (tutorialId: string) =>
+      ipcRenderer.invoke(IPC.aiGenerateDraft, tutorialId) as Promise<Result<AiJobProgress>>,
+    cancel: (tutorialId: string) =>
+      ipcRenderer.invoke(IPC.aiCancel, tutorialId) as Promise<Result<AiJobProgress | null>>,
+    jobState: (tutorialId: string) =>
+      ipcRenderer.invoke(IPC.aiJobState, tutorialId) as Promise<Result<AiJobProgress | null>>,
+    runs: (tutorialId?: string) =>
+      ipcRenderer.invoke(IPC.aiRunsList, tutorialId ? { tutorialId } : undefined) as Promise<
+        Result<AiRunRecord[]>
+      >,
+    onProgress: (callback) => subscribe<AiJobProgress>(IPC.aiProgressEvent, callback),
   },
   assets: {
     toUrl: assetUrl,

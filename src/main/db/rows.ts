@@ -31,6 +31,7 @@ export interface StepRow {
   ai_state: Step['aiState'];
   text_source: Step['textSource'];
   sensitive_review: Step['sensitiveReview'];
+  confirmed_at: number | null;
   revision: number;
   context_json: string;
   merged_into_step_id: string | null;
@@ -80,6 +81,7 @@ export function rowToStep(row: StepRow): Step {
     aiState: row.ai_state,
     textSource: row.text_source,
     sensitiveReview: row.sensitive_review,
+    confirmedAt: row.confirmed_at ?? null,
     revision: row.revision,
     context: parseJson(row.context_json, 'context_json'),
     mergedIntoStepId: row.merged_into_step_id,

@@ -69,6 +69,103 @@ export interface HotkeysView {
   defaultAccelerators: Record<HotkeyAction, string>;
 }
 
+export interface AiSettingsView {
+  baseUrl: string;
+  model: string;
+  enabled: boolean;
+  autoDraft: boolean;
+  sendWindowTitle: boolean;
+  hasKey: boolean;
+  keyAvailable: boolean;
+  lastTest: { ok: boolean; message: string; at: number } | null;
+}
+
+export interface AiSettingsPatch {
+  baseUrl?: string;
+  model?: string;
+  enabled?: boolean;
+  autoDraft?: boolean;
+  sendWindowTitle?: boolean;
+  apiKey?: string;
+  clearKey?: boolean;
+}
+
+export interface AiRunRecord {
+  id: string;
+  tutorialId: string;
+  kind: 'draft' | 'cover';
+  provider: string;
+  model: string;
+  promptVersion: string;
+  requestedSteps: number;
+  succeededSteps: number;
+  fallbackSteps: number;
+  status: 'running' | 'completed' | 'failed' | 'cancelled';
+  latencyMs: number | null;
+  errorCode: string | null;
+  createdAt: number;
+  finishedAt: number | null;
+}
+
+export type AiJobPhase = 'draft' | 'cover' | 'regenerate';
+export type AiJobStatus = 'running' | 'completed' | 'fallback' | 'cancelled' | 'failed';
+
+export interface AiJobProgress {
+  tutorialId: string;
+  jobId: string | null;
+  phase: AiJobPhase;
+  status: AiJobStatus;
+  total: number;
+  done: number;
+  succeeded: number;
+  fallback: number;
+  message: string | null;
+  updatedAt: number;
+}
+
+export interface StepContentPatch {
+  title?: string;
+  richTextJson?: RichTextDoc;
+  annotationJson?: AnnotationJson;
+}
+
+export interface StepMergeInput {
+  tutorialId: string;
+  primaryId: string;
+  secondaryId: string;
+  basePrimary: number;
+  baseSecondary: number;
+}
+
+export interface StepSplitInput {
+  tutorialId: string;
+  stepId: string;
+  baseRevision: number;
+  splitAt: number;
+}
+
+export interface StepReplaceScreenshotInput {
+  stepId: string;
+  baseRevision: number;
+  newScreenshotPath: string;
+  width: number;
+  height: number;
+}
+
+export interface StepRevisionView {
+  id: string;
+  stepId: string;
+  revisionNo: number;
+  title: string;
+  richText: RichTextDoc;
+  plainText: string;
+  aiState: AiState;
+  textSource: TextSource;
+  reason: string;
+  workflowState: WorkflowState | null;
+  createdAt: number;
+}
+
 export interface AppInfo {
   name: string;
   version: string;
@@ -96,6 +193,7 @@ export const IPC = {
   tutorialsList: 'tutorials:list',
   tutorialsGet: 'tutorials:get',
   tutorialsRename: 'tutorials:rename',
+  tutorialsUpdateSummary: 'tutorials:updateSummary',
   tutorialSoftDelete: 'tutorials:softDelete',
   tutorialRestore: 'tutorials:restore',
   tutorialPurge: 'tutorials:purge',
@@ -113,6 +211,26 @@ export const IPC = {
   hotkeysRetry: 'hotkeys:retry',
   hotkeysStateEvent: 'hotkeys:state-changed',
   appActionError: 'app:action-error',
+  stepUpdate: 'steps:update',
+  stepConfirm: 'steps:confirm',
+  stepSetSensitive: 'steps:setSensitive',
+  stepReorder: 'steps:reorder',
+  stepMerge: 'steps:merge',
+  stepSplit: 'steps:split',
+  stepDelete: 'steps:delete',
+  stepRestoreDeleted: 'steps:restoreDeleted',
+  stepListRevisions: 'steps:listRevisions',
+  stepRollback: 'steps:rollback',
+  stepReplaceScreenshot: 'steps:replaceScreenshot',
+  stepRegenerate: 'steps:regenerate',
+  aiSettingsGet: 'ai:settings',
+  aiSettingsUpdate: 'ai:updateSettings',
+  aiTestConnection: 'ai:testConnection',
+  aiGenerateDraft: 'ai:generateDraft',
+  aiCancel: 'ai:cancel',
+  aiJobState: 'ai:jobState',
+  aiRunsList: 'ai:runs',
+  aiProgressEvent: 'ai:progress',
 } as const;
 
 export interface ActionErrorPayload {
@@ -129,9 +247,34 @@ export interface WindowRecipeApi {
     list(input?: TutorialListInput): Promise<Result<TutorialSummary[]>>;
     get(id: string): Promise<Result<TutorialDetail>>;
     rename(id: string, title: string): Promise<Result<Tutorial>>;
+    updateSummary(id: string, summary: string): Promise<Result<Tutorial>>;
     softDelete(id: string): Promise<Result<{ deleted: true }>>;
     restore(id: string): Promise<Result<Tutorial>>;
     purge(id: string, confirmation: string): Promise<Result<{ purged: true }>>;
+  };
+  steps: {
+    update(id: string, baseRevision: number, patch: StepContentPatch): Promise<Result<Step>>;
+    confirm(id: string, baseRevision: number): Promise<Result<Step>>;
+    setSensitive(id: string, baseRevision: number, value: SensitiveReview): Promise<Result<Step>>;
+    reorder(tutorialId: string, orderedIds: string[]): Promise<Result<Step[]>>;
+    merge(input: StepMergeInput): Promise<Result<Step[]>>;
+    split(input: StepSplitInput): Promise<Result<Step[]>>;
+    delete(id: string, baseRevision: number): Promise<Result<Step[]>>;
+    restoreDeleted(id: string): Promise<Result<Step[]>>;
+    listRevisions(stepId: string): Promise<Result<StepRevisionView[]>>;
+    rollback(id: string, revisionId: string, baseRevision: number): Promise<Result<Step>>;
+    replaceScreenshot(input: StepReplaceScreenshotInput): Promise<Result<Step>>;
+    regenerate(id: string, baseRevision: number): Promise<Result<Step>>;
+  };
+  ai: {
+    settings(): Promise<Result<AiSettingsView>>;
+    updateSettings(patch: AiSettingsPatch): Promise<Result<AiSettingsView>>;
+    testConnection(): Promise<Result<AiSettingsView>>;
+    generateDraft(tutorialId: string): Promise<Result<AiJobProgress>>;
+    cancel(tutorialId: string): Promise<Result<AiJobProgress | null>>;
+    jobState(tutorialId: string): Promise<Result<AiJobProgress | null>>;
+    runs(tutorialId?: string): Promise<Result<AiRunRecord[]>>;
+    onProgress(callback: (progress: AiJobProgress) => void): () => void;
   };
   samples: {
     list(): Promise<Result<SampleMeta[]>>;

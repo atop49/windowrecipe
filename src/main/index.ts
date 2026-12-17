@@ -6,12 +6,17 @@ import { openDatabase, type Db } from './db/connection';
 import { SessionRepository } from './db/sessionRepository';
 import { StepRepository } from './db/stepRepository';
 import { TutorialRepository } from './db/tutorialRepository';
+import { AiRunRepository } from './db/aiRunRepository';
 import { RecordingController } from './recording/controller';
 import { perfRecorder } from './recording/perf';
 import { WindowsAdapter } from './recording/windowsAdapter';
 import { SampleService } from './services/sampleService';
 import { TutorialService } from './services/tutorialService';
 import { HotkeyService } from './services/hotkeyService';
+import { StepService } from './services/stepService';
+import { AiClient } from './services/ai/aiClient';
+import { AiSettingsService } from './services/ai/aiSettingsService';
+import { AiDraftService } from './services/ai/aiDraftService';
 import { SettingsStore } from './settings';
 import { registerIpc } from './ipc';
 import { APP_ID, APP_NAME, DEFAULT_HOTKEYS, type HotkeyAction } from '../shared/constants';
@@ -47,6 +52,8 @@ let db: Db | null = null;
 let controller: RecordingController | null = null;
 let adapter: WindowsAdapter | null = null;
 let hotkeyService: HotkeyService | null = null;
+let aiDraftService: AiDraftService | null = null;
+let lastAutoAiTutorialId: string | null = null;
 let recordingUiActive = false;
 let isQuitting = false;
 
@@ -254,6 +261,19 @@ function currentState(): RecordingState | null {
 function handleStateChange(state: RecordingState): void {
   broadcast(IPC.recordingStateEvent, state);
   refreshTrayMenu();
+  // 录制结束：模板初稿已经同步建好，随后在后台按配置启动 AI 补齐，不阻塞编辑器打开。
+  if (
+    (state.status === 'idle' || state.status === 'error') &&
+    state.lastFinishedTutorialId &&
+    state.lastFinishedTutorialId !== lastAutoAiTutorialId
+  ) {
+    lastAutoAiTutorialId = state.lastFinishedTutorialId;
+    try {
+      aiDraftService?.startAutoDraft(state.lastFinishedTutorialId);
+    } catch (error) {
+      console.error('[WindowRecipe] failed to start auto AI draft:', error);
+    }
+  }
   const active = state.status === 'recording' || state.status === 'paused';
   if (active) {
     if (mainWindow && mainWindow.isVisible()) mainWindow.hide();
@@ -359,6 +379,7 @@ async function quitApplication(): Promise<void> {
     console.error('[WindowRecipe] failed to stop recording during quit:', error);
   }
   perfRecorder.stop();
+  aiDraftService?.cancelAll();
   isQuitting = true;
   try {
     hotkeyService?.dispose();
@@ -432,6 +453,20 @@ async function bootstrap(): Promise<void> {
   const tutorials = new TutorialService(tutorialRepo, stepRepo, paths);
 
   const settings = new SettingsStore(join(paths.userDataDir, 'settings.json'));
+  const aiRuns = new AiRunRepository(db);
+  const aiClient = new AiClient();
+  const aiSettings = new AiSettingsService(settings, aiClient);
+  const stepService = new StepService(stepRepo, tutorialRepo, paths);
+  const aiDraft = new AiDraftService({
+    steps: stepService,
+    stepRepo,
+    tutorials: tutorialRepo,
+    runs: aiRuns,
+    settings: aiSettings,
+    client: aiClient,
+  });
+  aiDraft.setEmitter((progress) => broadcast(IPC.aiProgressEvent, progress));
+  aiDraftService = aiDraft;
   const initialAccelerators = {
     start: settings.get().hotkeys.start || DEFAULT_HOTKEYS.start,
     stop: settings.get().hotkeys.stop || DEFAULT_HOTKEYS.stop,
@@ -470,6 +505,10 @@ async function bootstrap(): Promise<void> {
     samples,
     recording: recordingController,
     hotkeys: hotkeyService,
+    steps: stepService,
+    ai: aiDraft,
+    aiSettings,
+    aiRuns,
   });
 
   mainWindow = createMainWindow();

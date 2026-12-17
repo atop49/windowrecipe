@@ -1,0 +1,14 @@
+{
+  "startedAt": "2026-12-17T10:41:39.245Z",
+  "finishedAt": "2026-12-17T10:41:58.971Z",
+  "passed": 25,
+  "status": "passed",
+  "mockRequests": 9,
+  "artifacts": [
+    "ai-01-fallback.png",
+    "ai-02-retry-done.png",
+    "ai-03-edit-during-run.png",
+    "ai-04-human-guard-settled.png",
+    "ai-05-cancelled.png"
+  ]
+}

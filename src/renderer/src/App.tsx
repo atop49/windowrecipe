@@ -70,7 +70,7 @@ function Shell(): ReactNode {
   };
 
   const pageTitle = location.pathname.startsWith('/editor')
-    ? '教程预览'
+    ? '教程编辑'
     : location.pathname === '/trash'
       ? '回收站'
       : location.pathname === '/settings'
