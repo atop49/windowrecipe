@@ -35,7 +35,8 @@ export type MergeRejectReason =
   | 'different-target'
   | 'sensitive-step';
 
-export type MergeDecision = { merge: true; distanceDip: number; deltaMs: number } | { merge: false; reason: MergeRejectReason };
+export type MergeDecision =
+  { merge: true; distanceDip: number; deltaMs: number } | { merge: false; reason: MergeRejectReason };
 
 function normalizeLabel(label: string | null): string {
   return (label ?? '').trim().replace(/\s+/g, ' ').toLowerCase();

@@ -30,7 +30,11 @@ export function rectContains(rect: Rect, x: number, y: number): boolean {
 }
 
 /** 物理像素点命中哪个显示器；点落在右/下边界时按包含处理，找不到返回 null。 */
-export function findDisplayAtPhysicalPoint(displays: DisplaySnapshot[], x: number, y: number): DisplaySnapshot | null {
+export function findDisplayAtPhysicalPoint(
+  displays: DisplaySnapshot[],
+  x: number,
+  y: number,
+): DisplaySnapshot | null {
   for (const display of displays) {
     if (rectContains(display.physical, x, y)) return display;
   }

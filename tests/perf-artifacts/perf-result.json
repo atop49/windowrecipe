@@ -1,0 +1,154 @@
+{
+  "generatedAt": "2026-12-17T07:30:18.683Z",
+  "node": "v24.22.1",
+  "electron": "43.10.0",
+  "platform": "Windows_NT 10.0.26300 AMD64",
+  "cpu": "Intel(R) Core(TM) i9-14900HX",
+  "totalMemGB": 15.73,
+  "displayScale": 1.5,
+  "appVersion": "1.0.0",
+  "isPackaged": false,
+  "params": {
+    "keyCount": 2000,
+    "keyGapMs": 4,
+    "clickCount": 42,
+    "warmupClicks": 2,
+    "clickGapMs": 900
+  },
+  "hook": {
+    "keySamplesRequested": 2000,
+    "keySamplesReceived": 2000,
+    "keyHandlerMs": {
+      "n": 2000,
+      "min": 0.01,
+      "mean": 0.01,
+      "p50": 0.01,
+      "p90": 0.01,
+      "p95": 0.02,
+      "p99": 0.03,
+      "max": 0.17
+    },
+    "keyDeliveryMs": {
+      "n": 2000,
+      "min": -1,
+      "mean": -0.01,
+      "p50": 0,
+      "p90": 0,
+      "p95": 1,
+      "p99": 1,
+      "max": 1
+    },
+    "clickSamplesReceived": 42,
+    "clickHandlerMs": {
+      "n": 42,
+      "min": 0.07,
+      "mean": 0.1,
+      "p50": 0.09,
+      "p90": 0.12,
+      "p95": 0.13,
+      "p99": 0.28,
+      "max": 0.39
+    },
+    "clickCallbackDeliveryMs": {
+      "n": 42,
+      "min": -1,
+      "mean": 0.38,
+      "p50": 0,
+      "p90": 1,
+      "p95": 2,
+      "p99": 2.59,
+      "max": 3
+    },
+    "targets": {
+      "callbackP99Ms": 20
+    }
+  },
+  "clickToFile": {
+    "method": "UTC epoch ms: injector timestamp immediately before SendInput left-down → PNG file mtime",
+    "warmupLatencyMs": [
+      420.25,
+      409.91
+    ],
+    "coldFirstClickMs": 420.25,
+    "firstMeasuredClickMs": 421.38,
+    "measuredMs": [
+      421.38,
+      408.69,
+      405.33,
+      409,
+      408.63,
+      407.9,
+      411.04,
+      410.95,
+      413.12,
+      407.05,
+      409.76,
+      409.85,
+      409.49,
+      404.06,
+      411.88,
+      409.16,
+      406.15,
+      407.92,
+      404.94,
+      410.23,
+      405.37,
+      411.16,
+      408.48,
+      407.66,
+      395.53,
+      408.98,
+      410.99,
+      408.03,
+      409.02,
+      410.32,
+      414.02,
+      409.95,
+      410.87,
+      405.23,
+      408.99,
+      411.38,
+      411.31,
+      410.36,
+      411.39,
+      414.32
+    ],
+    "measured": {
+      "n": 40,
+      "min": 395.53,
+      "mean": 409.25,
+      "p50": 409.32,
+      "p90": 412.01,
+      "p95": 414.03,
+      "p99": 418.63,
+      "max": 421.38
+    },
+    "all": {
+      "n": 42,
+      "min": 395.53,
+      "mean": 409.52,
+      "p50": 409.63,
+      "p90": 412.99,
+      "p95": 414.31,
+      "p99": 420.92,
+      "max": 421.38
+    },
+    "targetP95Ms": 500,
+    "pass": true
+  },
+  "steps": {
+    "tutorialId": "tut_x9ukkd7949ul",
+    "total": 42,
+    "clicks": 42,
+    "windowSwitch": 0,
+    "allScreenshotBytes": {
+      "min": 1116021,
+      "max": 1120743
+    },
+    "statusBeforeStop": "recording"
+  },
+  "verdict": {
+    "clickP95Pass": true,
+    "keyHandlerP99Pass": true
+  }
+}

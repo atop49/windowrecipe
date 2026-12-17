@@ -56,10 +56,7 @@ export function RecordingHud(): ReactNode {
       : state.elapsedMs
     : 0;
 
-  const run = async (
-    kind: Busy,
-    task: () => Promise<Result<RecordingState>>,
-  ): Promise<void> => {
+  const run = async (kind: Busy, task: () => Promise<Result<RecordingState>>): Promise<void> => {
     if (busy !== 'none') return;
     setBusy(kind);
     setError(null);
@@ -114,9 +111,7 @@ export function RecordingHud(): ReactNode {
           className="hud-btn"
           title={paused ? '继续录制' : '暂停录制'}
           disabled={!active || busy !== 'none'}
-          onClick={() =>
-            void run('pause', paused ? api.recording.resume : api.recording.pause)
-          }
+          onClick={() => void run('pause', paused ? api.recording.resume : api.recording.pause)}
         >
           {paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
           <span>{paused ? '继续' : '暂停'}</span>

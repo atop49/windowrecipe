@@ -309,14 +309,10 @@ export function LibraryPage({ mode }: { mode: 'library' | 'trash' }): ReactNode 
         <ErrorBanner message={`教程列表加载失败：${error}`} onRetry={reload} />
       ) : items.length === 0 ? (
         <EmptyState
-          icon={trash ? <Trash2 size={28} /> : hasActiveFilter ? <Search size={28} /> : <BookOpen size={28} />}
-          title={
-            trash
-              ? '回收站是空的'
-              : hasActiveFilter
-                ? '没有匹配的教程'
-                : '还没有教程'
+          icon={
+            trash ? <Trash2 size={28} /> : hasActiveFilter ? <Search size={28} /> : <BookOpen size={28} />
           }
+          title={trash ? '回收站是空的' : hasActiveFilter ? '没有匹配的教程' : '还没有教程'}
         >
           {trash ? (
             <>
@@ -334,7 +330,10 @@ export function LibraryPage({ mode }: { mode: 'library' | 'trash' }): ReactNode 
             </>
           ) : (
             <>
-              <p>可以一键载入两个内置示例，直接体验教程库和编辑器；或者按 Ctrl + Alt + R 录制你自己的第一个教程。</p>
+              <p>
+                可以一键载入两个内置示例，直接体验教程库和编辑器；或者按 Ctrl + Alt + R
+                录制你自己的第一个教程。
+              </p>
               <div className="empty-actions">
                 <button
                   type="button"
@@ -351,11 +350,11 @@ export function LibraryPage({ mode }: { mode: 'library' | 'trash' }): ReactNode 
         </EmptyState>
       ) : (
         <>
-          {error ? <ErrorBanner message={`刷新失败，当前显示的是之前的结果：${error}`} onRetry={reload} /> : null}
+          {error ? (
+            <ErrorBanner message={`刷新失败，当前显示的是之前的结果：${error}`} onRetry={reload} />
+          ) : null}
           <div className="list-head">
-            <span>
-              {hasActiveFilter ? `找到 ${items.length} 个结果` : `共 ${items.length} 个教程`}
-            </span>
+            <span>{hasActiveFilter ? `找到 ${items.length} 个结果` : `共 ${items.length} 个教程`}</span>
             {refreshing ? (
               <span className="list-refreshing">
                 <Spinner size={14} /> 正在刷新…
@@ -505,9 +504,7 @@ export function LibraryPage({ mode }: { mode: 'library' | 'trash' }): ReactNode 
           </>
         }
       >
-        <div className="danger-note">
-          此操作不可撤销：教程的标题、步骤、标注与本地截图都会被清理。
-        </div>
+        <div className="danger-note">此操作不可撤销：教程的标题、步骤、标注与本地截图都会被清理。</div>
         <label className="field">
           <span>
             请输入 <b>彻底删除</b> 以确认

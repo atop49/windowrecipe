@@ -18,7 +18,7 @@ Get-Process -Name UiaHelper -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 250
 
 & $csc /nologo /target:exe /optimize+ "/out:$output" `
-  /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll `
+  /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll `
   "/r:$wpf\UIAutomationClient.dll" "/r:$wpf\UIAutomationTypes.dll" "/r:$wpf\WindowsBase.dll" `
   $source
 if ($LASTEXITCODE -ne 0) {

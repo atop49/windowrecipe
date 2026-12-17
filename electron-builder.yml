@@ -3,6 +3,9 @@ productName: WindowRecipe
 # 本机没有 Visual Studio 构建工具链。better-sqlite3 与 uiohook-napi 使用随包分发的
 # 预编译二进制（开发运行时已验证可在 Electron 43 下加载），因此跳过 electron-rebuild。
 npmRebuild: false
+# 直接复用 npm 已安装的 Electron 运行时，打包时不再联网下载 Electron 压缩包。
+# 这样在离线或 GitHub 下载受限的环境里也能稳定产出安装包，且版本与 node_modules/electron 完全一致。
+electronDist: node_modules/electron/dist
 directories:
   output: release
   buildResources: build
@@ -10,7 +13,7 @@ files:
   - out/**/*
   - package.json
 asarUnpack:
-  - "**/*.node"
+  - '**/*.node'
 extraResources:
   - from: resources
     to: .

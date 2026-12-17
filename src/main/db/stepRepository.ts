@@ -111,7 +111,9 @@ export class StepRepository {
 
   listScreenshotPaths(tutorialId: string): string[] {
     const rows = this.db
-      .prepare('SELECT DISTINCT screenshot_path AS path FROM steps WHERE tutorial_id = ? AND screenshot_path IS NOT NULL')
+      .prepare(
+        'SELECT DISTINCT screenshot_path AS path FROM steps WHERE tutorial_id = ? AND screenshot_path IS NOT NULL',
+      )
       .all(tutorialId) as { path: string }[];
     return rows.map((row) => row.path);
   }

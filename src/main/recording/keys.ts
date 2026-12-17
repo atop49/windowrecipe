@@ -4,40 +4,145 @@
  */
 
 const LETTER_CODES: Record<string, number> = {
-  A: 30, B: 48, C: 46, D: 32, E: 18, F: 33, G: 34, H: 35, I: 23, J: 36, K: 37, L: 38, M: 50,
-  N: 49, O: 24, P: 25, Q: 16, R: 19, S: 31, T: 20, U: 22, V: 47, W: 17, X: 45, Y: 21, Z: 44,
+  A: 30,
+  B: 48,
+  C: 46,
+  D: 32,
+  E: 18,
+  F: 33,
+  G: 34,
+  H: 35,
+  I: 23,
+  J: 36,
+  K: 37,
+  L: 38,
+  M: 50,
+  N: 49,
+  O: 24,
+  P: 25,
+  Q: 16,
+  R: 19,
+  S: 31,
+  T: 20,
+  U: 22,
+  V: 47,
+  W: 17,
+  X: 45,
+  Y: 21,
+  Z: 44,
 };
 
 const DIGIT_CODES: Record<string, number> = {
-  '1': 2, '2': 3, '3': 4, '4': 5, '5': 6, '6': 7, '7': 8, '8': 9, '9': 10, '0': 11,
+  '1': 2,
+  '2': 3,
+  '3': 4,
+  '4': 5,
+  '5': 6,
+  '6': 7,
+  '7': 8,
+  '8': 9,
+  '9': 10,
+  '0': 11,
 };
 
 const SYMBOL_CODES: Record<string, number> = {
-  '-': 12, '=': 13, '[': 26, ']': 27, '\\': 43, ';': 39, "'": 40, '`': 41, ',': 51, '.': 52, '/': 53,
+  '-': 12,
+  '=': 13,
+  '[': 26,
+  ']': 27,
+  '\\': 43,
+  ';': 39,
+  "'": 40,
+  '`': 41,
+  ',': 51,
+  '.': 52,
+  '/': 53,
 };
 
 const SYMBOL_NAMES: Record<string, string> = {
-  '-': '-', '=': '=', '[': '[', ']': ']', '\\': '\\', ';': ';', "'": "'", '`': '`', ',': ',', '.': '.', '/': '/',
+  '-': '-',
+  '=': '=',
+  '[': '[',
+  ']': ']',
+  '\\': '\\',
+  ';': ';',
+  "'": "'",
+  '`': '`',
+  ',': ',',
+  '.': '.',
+  '/': '/',
 };
 
 const SHIFTED: Record<string, string> = {
-  '1': '!', '2': '@', '3': '#', '4': '$', '5': '%', '6': '^', '7': '&', '8': '*', '9': '(', '0': ')',
-  '-': '_', '=': '+', '[': '{', ']': '}', '\\': '|', ';': ':', "'": '"', '`': '~', ',': '<', '.': '>', '/': '?',
+  '1': '!',
+  '2': '@',
+  '3': '#',
+  '4': '$',
+  '5': '%',
+  '6': '^',
+  '7': '&',
+  '8': '*',
+  '9': '(',
+  '0': ')',
+  '-': '_',
+  '=': '+',
+  '[': '{',
+  ']': '}',
+  '\\': '|',
+  ';': ':',
+  "'": '"',
+  '`': '~',
+  ',': '<',
+  '.': '>',
+  '/': '?',
 };
 
 const SPECIAL_CODES: Record<number, string> = {
-  1: 'Escape', 14: 'Backspace', 15: 'Tab', 28: 'Enter', 57: 'Space',
-  59: 'F1', 60: 'F2', 61: 'F3', 62: 'F4', 63: 'F5', 64: 'F6', 65: 'F7', 66: 'F8', 67: 'F9', 68: 'F10',
-  87: 'F11', 88: 'F12',
-  3655: 'Home', 3663: 'End', 3665: 'PageDown', 3657: 'PageUp', 3666: 'Insert', 3667: 'Delete',
-  57416: 'ArrowUp', 57419: 'ArrowLeft', 57421: 'ArrowRight', 57420: 'ArrowDown',
+  1: 'Escape',
+  14: 'Backspace',
+  15: 'Tab',
+  28: 'Enter',
+  57: 'Space',
+  59: 'F1',
+  60: 'F2',
+  61: 'F3',
+  62: 'F4',
+  63: 'F5',
+  64: 'F6',
+  65: 'F7',
+  66: 'F8',
+  67: 'F9',
+  68: 'F10',
+  87: 'F11',
+  88: 'F12',
+  3655: 'Home',
+  3663: 'End',
+  3665: 'PageDown',
+  3657: 'PageUp',
+  3666: 'Insert',
+  3667: 'Delete',
+  57416: 'ArrowUp',
+  57419: 'ArrowLeft',
+  57421: 'ArrowRight',
+  57420: 'ArrowDown',
 };
 
 const MODIFIER_CODES = new Set([29, 3613, 42, 54, 56, 3640, 3675, 3676]);
 
 const TERMINATOR_KEYS = new Set([
-  'Enter', 'Tab', 'Escape', 'Delete', 'Home', 'End', 'PageUp', 'PageDown',
-  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Insert',
+  'Enter',
+  'Tab',
+  'Escape',
+  'Delete',
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'Insert',
 ]);
 
 export function isModifierKeycode(keycode: number): boolean {
@@ -48,7 +153,8 @@ export function isModifierKeycode(keycode: number): boolean {
 export function keyLabel(keycode: number): string {
   for (const [letter, code] of Object.entries(LETTER_CODES)) if (code === keycode) return letter;
   for (const [digit, code] of Object.entries(DIGIT_CODES)) if (code === keycode) return digit;
-  for (const [symbol, code] of Object.entries(SYMBOL_CODES)) if (code === keycode) return SYMBOL_NAMES[symbol];
+  for (const [symbol, code] of Object.entries(SYMBOL_CODES))
+    if (code === keycode) return SYMBOL_NAMES[symbol];
   return SPECIAL_CODES[keycode] ?? `Key${keycode}`;
 }
 
@@ -91,7 +197,8 @@ export function normalizeCombo(parts: string[]): string {
     if (lower === 'ctrl' || lower === 'control' || lower === 'commandorcontrol') mods.push('Ctrl');
     else if (lower === 'alt' || lower === 'option') mods.push('Alt');
     else if (lower === 'shift') mods.push('Shift');
-    else if (lower === 'meta' || lower === 'command' || lower === 'super' || lower === 'win') mods.push('Meta');
+    else if (lower === 'meta' || lower === 'command' || lower === 'super' || lower === 'win')
+      mods.push('Meta');
     else key = p.toUpperCase().length === 1 ? p.toUpperCase() : normalizeKeyName(p);
   }
   const order = ['Ctrl', 'Alt', 'Shift', 'Meta'];

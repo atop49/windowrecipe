@@ -79,7 +79,8 @@ export function drawAnnotation(
           const cols = Math.max(1, Math.round(shape.width / block));
           const rows = Math.max(1, Math.round(shape.height / block));
           const temp = createTempCanvas(cols, rows);
-          const tempCtx = temp?.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+          const tempCtx = temp?.getContext('2d') as
+            CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
           if (temp && tempCtx) {
             tempCtx.imageSmoothingEnabled = true;
             tempCtx.drawImage(image, shape.x, shape.y, shape.width, shape.height, 0, 0, cols, rows);
@@ -166,7 +167,14 @@ function drawTip(ctx: CanvasRenderingContext2D, text: string, x: number, y: numb
   ctx.restore();
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
   const radius = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
   ctx.moveTo(x + radius, y);

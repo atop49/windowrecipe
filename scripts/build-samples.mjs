@@ -104,8 +104,7 @@ const sampleA = {
   version: 1,
   title: '配置 Python 开发环境',
   titleSource: 'template',
-  summary:
-    '从打开终端到导出依赖清单的 8 步演示：含 AI 初稿、人工修改与确认、批注、马赛克打码和手动补录。',
+  summary: '从打开终端到导出依赖清单的 8 步演示：含 AI 初稿、人工修改与确认、批注、马赛克打码和手动补录。',
   summarySource: 'template',
   steps: [
     step({
@@ -168,7 +167,10 @@ const sampleA = {
         [' 表示已生效。', ''],
       ],
       screenshot: 'python-env.png',
-      shapes: [rect('a3rect', 348, 142, 330, 36), label('a3label', 700, 186, '激活后提示符会带 (.venv)', COLOR.white, 22)],
+      shapes: [
+        rect('a3rect', 348, 142, 330, 36),
+        label('a3label', 700, 186, '激活后提示符会带 (.venv)', COLOR.white, 22),
+      ],
       workflowState: 'ai_draft',
       aiState: 'applied',
       textSource: 'ai',
@@ -319,8 +321,7 @@ const sampleB = {
   version: 1,
   title: '批量重命名实验报告',
   titleSource: 'template',
-  summary:
-    '用 5 步演示在文件资源管理器中批量重命名 5 份实验报告：选中、F2 快捷键、输入新名称并核对结果。',
+  summary: '用 5 步演示在文件资源管理器中批量重命名 5 份实验报告：选中、F2 快捷键、输入新名称并核对结果。',
   summarySource: 'template',
   steps: [
     step({
@@ -449,4 +450,6 @@ const sampleB = {
 
 writeFileSync(join(outDir, 'python-env.json'), `${JSON.stringify(sampleA, null, 2)}\n`, 'utf8');
 writeFileSync(join(outDir, 'excel-rename.json'), `${JSON.stringify(sampleB, null, 2)}\n`, 'utf8');
-console.log(`samples written to ${outDir}: python-env (${sampleA.steps.length} steps), excel-rename (${sampleB.steps.length} steps)`);
+console.log(
+  `samples written to ${outDir}: python-env (${sampleA.steps.length} steps), excel-rename (${sampleB.steps.length} steps)`,
+);

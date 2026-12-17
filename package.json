@@ -18,6 +18,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "node tests/e2e/run-e2e.mjs",
+    "test:rehearsal": "node tests/rehearsal/m1.mjs",
+    "perf": "node tests/perf/run-perf.mjs",
     "package:dir": "npm run build && npm run build:uia && electron-builder --win --dir --x64",
     "package": "npm run build && npm run build:uia && electron-builder --win nsis --x64",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build"

@@ -1,9 +1,5 @@
 import { z } from 'zod';
-import {
-  MAX_RICH_TEXT_CHARS,
-  MAX_RICH_TEXT_PARAGRAPHS,
-  HEX_COLOR_RE,
-} from '../constants';
+import { MAX_RICH_TEXT_CHARS, MAX_RICH_TEXT_PARAGRAPHS, HEX_COLOR_RE } from '../constants';
 
 /** 文本节点允许的 mark 子集：加粗、颜色、背景高亮、批注。 */
 export const richTextMarkSchema = z.discriminatedUnion('type', [

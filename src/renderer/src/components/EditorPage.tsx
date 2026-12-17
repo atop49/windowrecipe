@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ChevronLeft, FileText, ImageOff, ShieldCheck } from 'lucide-react';
 import { drawAnnotation } from '@shared/render/annotation';
@@ -235,7 +229,10 @@ export function EditorPage(): ReactNode {
           <ChevronLeft size={16} aria-hidden="true" />
           返回教程库
         </Link>
-        <ErrorBanner message={loadError ?? '教程不存在。'} onRetry={() => setReloadKey((value) => value + 1)} />
+        <ErrorBanner
+          message={loadError ?? '教程不存在。'}
+          onRetry={() => setReloadKey((value) => value + 1)}
+        />
       </section>
     );
   }
@@ -331,7 +328,10 @@ export function EditorPage(): ReactNode {
                           {actionLabel(step.actionType)} · {sourceLabel(step.textSource)}
                         </span>
                       </span>
-                      <span className={`state-dot state-${step.workflowState}`} title={workflowLabel(step.workflowState)} />
+                      <span
+                        className={`state-dot state-${step.workflowState}`}
+                        title={workflowLabel(step.workflowState)}
+                      />
                     </button>
                   </li>
                 );
@@ -350,7 +350,9 @@ export function EditorPage(): ReactNode {
                     <h1>{selected.title || '未命名步骤'}</h1>
                   </div>
                   <div className="preview-chips">
-                    <span className={`chip state-${selected.workflowState}`}>{workflowLabel(selected.workflowState)}</span>
+                    <span className={`chip state-${selected.workflowState}`}>
+                      {workflowLabel(selected.workflowState)}
+                    </span>
                     <span className="chip source">{sourceLabel(selected.textSource)}</span>
                   </div>
                 </div>

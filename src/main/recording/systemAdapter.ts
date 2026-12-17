@@ -50,6 +50,11 @@ export interface SystemAdapter {
   getElementAt(x: number, y: number, displays: DisplaySnapshot[]): Promise<FocusInfo | null>;
   /** 截取指定显示器，返回原始分辨率 PNG。 */
   capture(display: DisplaySnapshot): Promise<CapturedImage>;
+  /**
+   * 可选快路径：由适配器把原生截图直接编码写入 absPath，避免把整张 PNG 经 IPC/内存中转。
+   * 返回实际写入的图像尺寸；平台不提供时控制器回退到 capture()+writeFileSync。
+   */
+  captureToFile?(display: DisplaySnapshot, absPath: string): Promise<{ width: number; height: number }>;
 }
 
 /** 只保留可入库的窗口字段，丢掉 helper 专用的 rectPhysical。 */

@@ -7,6 +7,7 @@ import { SessionRepository } from './db/sessionRepository';
 import { StepRepository } from './db/stepRepository';
 import { TutorialRepository } from './db/tutorialRepository';
 import { RecordingController } from './recording/controller';
+import { perfRecorder } from './recording/perf';
 import { WindowsAdapter } from './recording/windowsAdapter';
 import { SampleService } from './services/sampleService';
 import { TutorialService } from './services/tutorialService';
@@ -294,7 +295,11 @@ function refreshTrayMenu(): void {
       { type: 'separator' },
       { label: '开始录制', enabled: status === 'idle', click: () => void runHotkeyAction('start') },
       { label: '暂停录制', enabled: status === 'recording', click: () => void runHotkeyAction('pause') },
-      { label: '继续录制', enabled: status === 'paused', click: () => void runHotkeyAction('resume' as HotkeyAction) },
+      {
+        label: '继续录制',
+        enabled: status === 'paused',
+        click: () => void runHotkeyAction('resume' as HotkeyAction),
+      },
       { label: '停止录制', enabled: active, click: () => void runHotkeyAction('stop') },
       { type: 'separator' },
       { label: '退出 WindowRecipe', click: () => void quitApplication() },
@@ -316,7 +321,9 @@ function reportActionError(error: unknown): void {
   console.error('[WindowRecipe] hotkey/tray action failed:', appError.code, appError.message);
   broadcast(IPC.appActionError, { code: appError.code, message: appError.message });
   if (!appError.recoverable) {
-    dialog.showMessageBox({ type: 'error', title: APP_NAME, message: appError.message }).catch(() => undefined);
+    dialog
+      .showMessageBox({ type: 'error', title: APP_NAME, message: appError.message })
+      .catch(() => undefined);
   }
 }
 
@@ -351,6 +358,7 @@ async function quitApplication(): Promise<void> {
   } catch (error) {
     console.error('[WindowRecipe] failed to stop recording during quit:', error);
   }
+  perfRecorder.stop();
   isQuitting = true;
   try {
     hotkeyService?.dispose();
@@ -383,10 +391,18 @@ function buildAppInfo(paths: DataPaths): AppInfo {
 async function bootstrap(): Promise<void> {
   app.setAppUserModelId(APP_ID);
   Menu.setApplicationMenu(null);
+  perfRecorder.start();
 
   const userDataDir = app.getPath('userData');
   const paths = buildDataPaths(userDataDir);
-  for (const dir of [paths.userDataDir, paths.assetsDir, paths.tutorialsAssetsDir, paths.samplesAssetsDir, paths.backupsDir, paths.logsDir]) {
+  for (const dir of [
+    paths.userDataDir,
+    paths.assetsDir,
+    paths.tutorialsAssetsDir,
+    paths.samplesAssetsDir,
+    paths.backupsDir,
+    paths.logsDir,
+  ]) {
     mkdirSync(dir, { recursive: true });
   }
 
@@ -430,7 +446,9 @@ async function bootstrap(): Promise<void> {
     steps: stepRepo,
     sessions: sessionRepo,
     onStateChange: handleStateChange,
-    ignoredShortcuts: Object.values(initialAccelerators).map((accelerator) => comboFromAccelerator(accelerator)),
+    ignoredShortcuts: Object.values(initialAccelerators).map((accelerator) =>
+      comboFromAccelerator(accelerator),
+    ),
   });
   controller = recordingController;
   adapter.setInputSink({

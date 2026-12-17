@@ -14,13 +14,7 @@ export function LoadingBlock({ label = '正在加载…' }: { label?: string }):
   );
 }
 
-export function ErrorBanner({
-  message,
-  onRetry,
-}: {
-  message: string;
-  onRetry?: () => void;
-}): ReactNode {
+export function ErrorBanner({ message, onRetry }: { message: string; onRetry?: () => void }): ReactNode {
   return (
     <div className="error-banner" role="alert">
       <AlertCircle size={18} aria-hidden="true" />

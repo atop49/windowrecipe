@@ -1,7 +1,4 @@
-import {
-  MASK_MIN_BLOCK_SIZE,
-  PASSWORD_MASK_PADDING_PX,
-} from '../constants';
+import { MASK_MIN_BLOCK_SIZE, PASSWORD_MASK_PADDING_PX } from '../constants';
 import type { AnnotationJson, MosaicShape } from '../schemas/annotation';
 import type { DisplaySnapshot, Rect } from './coords';
 import { screenRectToImageRect } from './coords';
@@ -71,7 +68,12 @@ export function buildAutoMaskShape(params: {
 }
 
 /** 把自动遮挡加入标注对象（替换同 id 的形状）；不修改原对象。 */
-export function withLockedMask(annotation: AnnotationJson, shape: MosaicShape, width: number, height: number): AnnotationJson {
+export function withLockedMask(
+  annotation: AnnotationJson,
+  shape: MosaicShape,
+  width: number,
+  height: number,
+): AnnotationJson {
   return {
     ...annotation,
     image: { width, height },

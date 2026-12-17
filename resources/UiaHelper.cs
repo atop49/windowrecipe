@@ -1,6 +1,7 @@
 // WindowRecipe UI Automation helper.
 // Reads JSON-lines requests from stdin and writes one JSON-lines response per request.
 // Commands: {"id":1,"cmd":"focus"} | {"id":2,"cmd":"elementAt","x":620,"y":310}
+//           | {"id":3,"cmd":"capture","path":"C:\\...\\shot.png","x":0,"y":0,"width":2560,"height":1600}
 // Never returns values for password fields.
 using System;
 using System.Collections.Generic;
@@ -55,6 +56,15 @@ internal static class UiaHelper
                     var y = Convert.ToInt32(request["y"], CultureInfo.InvariantCulture);
                     data = QueryAt(x, y);
                 }
+                else if (cmd == "capture")
+                {
+                    var path = Convert.ToString(request["path"], CultureInfo.InvariantCulture);
+                    var x = Convert.ToInt32(request["x"], CultureInfo.InvariantCulture);
+                    var y = Convert.ToInt32(request["y"], CultureInfo.InvariantCulture);
+                    var width = Convert.ToInt32(request["width"], CultureInfo.InvariantCulture);
+                    var height = Convert.ToInt32(request["height"], CultureInfo.InvariantCulture);
+                    data = CaptureToFile(path, x, y, width, height);
+                }
                 else throw new ArgumentException("unknown command");
                 Write(new Dictionary<string, object> { { "id", id }, { "ok", true }, { "data", data } });
             }
@@ -70,6 +80,57 @@ internal static class UiaHelper
     {
         Console.Out.WriteLine(Json.Serialize(payload));
         Console.Out.Flush();
+    }
+
+    /// <summary>
+    /// Native GDI screen capture (CopyFromScreen + PNG encode) into a file.
+    /// Called from the main process only; the rectangle is in physical pixels and is
+    /// clamped to the virtual screen so a 1 px DIP rounding overshoot cannot occur.
+    /// Saved via a temp file + rename so readers never see a half-written PNG.
+    /// </summary>
+    private static Dictionary<string, object> CaptureToFile(string path, int x, int y, int width, int height)
+    {
+        if (string.IsNullOrEmpty(path)) throw new ArgumentException("capture path is empty");
+        if (width <= 0 || height <= 0 || width > 8192 || height > 8192)
+            throw new ArgumentException("capture rect is invalid");
+        var screen = System.Windows.Forms.SystemInformation.VirtualScreen;
+        var left = Math.Max(x, screen.Left);
+        var top = Math.Max(y, screen.Top);
+        var right = Math.Min((long)x + width, (long)screen.Left + screen.Width);
+        var bottom = Math.Min((long)y + height, (long)screen.Top + screen.Height);
+        if (right <= left || bottom <= top)
+            throw new ArgumentException("capture rect is outside the virtual screen");
+        var captureWidth = (int)(right - left);
+        var captureHeight = (int)(bottom - top);
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        var temp = path + ".tmp-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var bitmap = new System.Drawing.Bitmap(captureWidth, captureHeight, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            {
+                using (var graphics = System.Drawing.Graphics.FromImage(bitmap))
+                {
+                    graphics.CopyFromScreen(left, top, 0, 0, new System.Drawing.Size(captureWidth, captureHeight),
+                        System.Drawing.CopyPixelOperation.SourceCopy);
+                }
+                bitmap.Save(temp, System.Drawing.Imaging.ImageFormat.Png);
+            }
+            if (File.Exists(path)) File.Delete(path);
+            File.Move(temp, path);
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+        }
+        return new Dictionary<string, object>
+        {
+            { "path", path },
+            { "width", captureWidth },
+            { "height", captureHeight },
+            { "x", left },
+            { "y", top }
+        };
     }
 
     private static Dictionary<string, object> QueryFocus()

@@ -32,7 +32,8 @@ export class SettingsStore {
       const hotkeys = record.hotkeys;
       if (hotkeys && typeof hotkeys === 'object') {
         for (const [key, value] of Object.entries(hotkeys)) {
-          if (isHotkeyAction(key) && typeof value === 'string' && value.trim()) base.hotkeys[key] = value.trim();
+          if (isHotkeyAction(key) && typeof value === 'string' && value.trim())
+            base.hotkeys[key] = value.trim();
         }
       }
       if (record.extra && typeof record.extra === 'object' && !Array.isArray(record.extra)) {

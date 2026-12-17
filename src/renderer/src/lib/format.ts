@@ -1,9 +1,4 @@
-import {
-  ACTION_LABELS,
-  SENSITIVE_LABELS,
-  TEXT_SOURCE_LABELS,
-  WORKFLOW_LABELS,
-} from '@shared/constants';
+import { ACTION_LABELS, SENSITIVE_LABELS, TEXT_SOURCE_LABELS, WORKFLOW_LABELS } from '@shared/constants';
 import type { ActionType, SensitiveReview, TextSource, WorkflowState } from '@shared/types';
 
 const pad = (n: number): string => String(n).padStart(2, '0');

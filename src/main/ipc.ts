@@ -60,7 +60,9 @@ function parseWith<T>(schema: z.ZodType<T>, value: unknown, label: string): T {
 export function registerIpc(deps: IpcDependencies): void {
   const handle = <T>(channel: string, handler: (...args: unknown[]) => Promise<T> | T): void => {
     ipcMain.removeHandler(channel);
-    ipcMain.handle(channel, async (_event, ...args: unknown[]): Promise<Result<T>> => toResult(() => handler(...args)));
+    ipcMain.handle(channel, async (_event, ...args: unknown[]): Promise<Result<T>> =>
+      toResult(() => handler(...args)),
+    );
   };
 
   handle(IPC.appInfo, () => deps.appInfo());
@@ -76,7 +78,8 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IPC.tutorialSoftDelete, (id) => deps.tutorials.softDelete(parseWith(idSchema, id, '教程编号')));
   handle(IPC.tutorialRestore, (id) => deps.tutorials.restore(parseWith(idSchema, id, '教程编号')));
   handle(IPC.tutorialPurge, (id, confirmation) => {
-    const confirm = typeof confirmation === 'string' && confirmation === PURGE_CONFIRMATION ? confirmation : '';
+    const confirm =
+      typeof confirmation === 'string' && confirmation === PURGE_CONFIRMATION ? confirmation : '';
     return deps.tutorials.purge(parseWith(idSchema, id, '教程编号'), confirm);
   });
 

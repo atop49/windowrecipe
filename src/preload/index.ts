@@ -1,5 +1,16 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { IPC, type ActionErrorPayload, type AppInfo, type HotkeysView, type RecordingState, type Result, type TutorialDetail, type TutorialListInput, type TutorialSummary, type WindowRecipeApi } from '../shared/types';
+import {
+  IPC,
+  type ActionErrorPayload,
+  type AppInfo,
+  type HotkeysView,
+  type RecordingState,
+  type Result,
+  type TutorialDetail,
+  type TutorialListInput,
+  type TutorialSummary,
+  type WindowRecipeApi,
+} from '../shared/types';
 import type { HotkeyAction } from '../shared/constants';
 import type { Step } from '../shared/schemas/step';
 import type { SampleLoadResult, SampleMeta } from '../shared/schemas/tutorial';
@@ -30,12 +41,16 @@ const api: WindowRecipeApi = {
     onActionError: (callback) => subscribe<ActionErrorPayload>(IPC.appActionError, callback),
   },
   tutorials: {
-    list: (input?: TutorialListInput) => ipcRenderer.invoke(IPC.tutorialsList, input) as Promise<Result<TutorialSummary[]>>,
+    list: (input?: TutorialListInput) =>
+      ipcRenderer.invoke(IPC.tutorialsList, input) as Promise<Result<TutorialSummary[]>>,
     get: (id: string) => ipcRenderer.invoke(IPC.tutorialsGet, id) as Promise<Result<TutorialDetail>>,
-    rename: (id: string, title: string) => ipcRenderer.invoke(IPC.tutorialsRename, id, title) as Promise<Result<Tutorial>>,
-    softDelete: (id: string) => ipcRenderer.invoke(IPC.tutorialSoftDelete, id) as Promise<Result<{ deleted: true }>>,
+    rename: (id: string, title: string) =>
+      ipcRenderer.invoke(IPC.tutorialsRename, id, title) as Promise<Result<Tutorial>>,
+    softDelete: (id: string) =>
+      ipcRenderer.invoke(IPC.tutorialSoftDelete, id) as Promise<Result<{ deleted: true }>>,
     restore: (id: string) => ipcRenderer.invoke(IPC.tutorialRestore, id) as Promise<Result<Tutorial>>,
-    purge: (id: string, confirmation: string) => ipcRenderer.invoke(IPC.tutorialPurge, id, confirmation) as Promise<Result<{ purged: true }>>,
+    purge: (id: string, confirmation: string) =>
+      ipcRenderer.invoke(IPC.tutorialPurge, id, confirmation) as Promise<Result<{ purged: true }>>,
   },
   samples: {
     list: () => ipcRenderer.invoke(IPC.samplesList) as Promise<Result<SampleMeta[]>>,
@@ -47,12 +62,14 @@ const api: WindowRecipeApi = {
     pause: () => ipcRenderer.invoke(IPC.recordingPause) as Promise<Result<RecordingState>>,
     resume: () => ipcRenderer.invoke(IPC.recordingResume) as Promise<Result<RecordingState>>,
     stop: () => ipcRenderer.invoke(IPC.recordingStop) as Promise<Result<RecordingState>>,
-    addManualStep: (input: { title?: string }) => ipcRenderer.invoke(IPC.recordingManualStep, input) as Promise<Result<Step>>,
+    addManualStep: (input: { title?: string }) =>
+      ipcRenderer.invoke(IPC.recordingManualStep, input) as Promise<Result<Step>>,
     onStateChange: (callback) => subscribe<RecordingState>(IPC.recordingStateEvent, callback),
   },
   hotkeys: {
     get: () => ipcRenderer.invoke(IPC.hotkeysGet) as Promise<Result<HotkeysView>>,
-    tryRegister: (action: HotkeyAction, accelerator: string) => ipcRenderer.invoke(IPC.hotkeysTryRegister, action, accelerator) as Promise<Result<HotkeysView>>,
+    tryRegister: (action: HotkeyAction, accelerator: string) =>
+      ipcRenderer.invoke(IPC.hotkeysTryRegister, action, accelerator) as Promise<Result<HotkeysView>>,
     retry: () => ipcRenderer.invoke(IPC.hotkeysRetry) as Promise<Result<HotkeysView>>,
     onStateChange: (callback) => subscribe<HotkeysView>(IPC.hotkeysStateEvent, callback),
   },

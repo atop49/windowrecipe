@@ -81,7 +81,9 @@ export class TutorialRepository {
 
   rename(id: string, title: string, now: number): Tutorial | null {
     const result = this.db
-      .prepare(`UPDATE tutorials SET title = ?, title_source = 'manual', updated_at = ? WHERE id = ? AND deleted_at IS NULL`)
+      .prepare(
+        `UPDATE tutorials SET title = ?, title_source = 'manual', updated_at = ? WHERE id = ? AND deleted_at IS NULL`,
+      )
       .run(title, now, id);
     return result.changes === 0 ? null : this.get(id);
   }
@@ -95,7 +97,9 @@ export class TutorialRepository {
 
   restore(id: string, now: number): boolean {
     const result = this.db
-      .prepare('UPDATE tutorials SET deleted_at = NULL, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL')
+      .prepare(
+        'UPDATE tutorials SET deleted_at = NULL, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL',
+      )
       .run(now, id);
     return result.changes > 0;
   }

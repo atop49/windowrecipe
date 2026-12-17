@@ -327,9 +327,15 @@ export class RecordingController {
     try {
       displays = await this.adapter.getDisplays();
     } catch (error) {
-      throw new AppError('VALIDATION_FAILED', `无法读取显示器信息，录制未开始：${messageOf(error)}`, undefined, true);
+      throw new AppError(
+        'VALIDATION_FAILED',
+        `无法读取显示器信息，录制未开始：${messageOf(error)}`,
+        undefined,
+        true,
+      );
     }
-    if (displays.length === 0) throw new AppError('VALIDATION_FAILED', '未检测到显示器，录制未开始。', undefined, true);
+    if (displays.length === 0)
+      throw new AppError('VALIDATION_FAILED', '未检测到显示器，录制未开始。', undefined, true);
 
     const now = this.now();
     const tutorialId = newId('tut');
@@ -486,7 +492,11 @@ export class RecordingController {
     const title = input.title?.trim() ? truncateForDisplay(input.title.trim(), MAX_STEP_TITLE) : '手动补录';
     const stepId = newId('stp');
     const shot = await this.takeScreenshot(display, stepId, focus?.element ?? null);
-    const template = buildStepTemplate({ actionType: 'manual', manualTitle: title, windowTitle: win?.title || undefined });
+    const template = buildStepTemplate({
+      actionType: 'manual',
+      manualTitle: title,
+      windowTitle: win?.title || undefined,
+    });
     const context: StepContext = {
       target: null,
       manual: true,
@@ -607,7 +617,11 @@ export class RecordingController {
     }, SCREENSHOT_SETTLE_MS);
   }
 
-  private async tryMergeIntoRecent(recent: RecentClick, click: ClickInfo, display: DisplaySnapshot): Promise<boolean> {
+  private async tryMergeIntoRecent(
+    recent: RecentClick,
+    click: ClickInfo,
+    display: DisplaySnapshot,
+  ): Promise<boolean> {
     if (recent.hasInterveningOperation || recent.inputAttached || recent.hasSensitiveInput) return false;
     const decision = canMergeClick(
       {
@@ -762,7 +776,11 @@ export class RecordingController {
     }, INPUT_SEGMENT_IDLE_MS);
   }
 
-  private metaFromElement(element: HelperElement | null, initialValue: string | null, targetLabel: string | null): InputFocusMeta {
+  private metaFromElement(
+    element: HelperElement | null,
+    initialValue: string | null,
+    targetLabel: string | null,
+  ): InputFocusMeta {
     return {
       isPassword: element ? element.isPassword : null,
       isTextEditable: element?.isEditable ?? false,
@@ -808,7 +826,10 @@ export class RecordingController {
         const element = liveElement ?? recent.element;
         const clickElement = recent.element;
         const initialValue =
-          clickElement && clickElement.isPassword === false && clickElement.isEditable && typeof clickElement.value === 'string'
+          clickElement &&
+          clickElement.isPassword === false &&
+          clickElement.isEditable &&
+          typeof clickElement.value === 'string'
             ? clickElement.value
             : null;
         const liveStillSafe = !liveElement || liveElement.isPassword !== true;
@@ -885,7 +906,12 @@ export class RecordingController {
       const liveWindow = focus?.window ?? null;
       const liveKey = liveWindow ? windowKeyOf(toContextWindow(liveWindow)) : null;
       const liveElement = focus?.element ?? null;
-      if (liveElement && liveElement.isPassword === false && typeof liveElement.value === 'string' && liveKey === segment.windowKey) {
+      if (
+        liveElement &&
+        liveElement.isPassword === false &&
+        typeof liveElement.value === 'string' &&
+        liveKey === segment.windowKey
+      ) {
         finalValue = liveElement.value;
       }
     }
@@ -903,7 +929,12 @@ export class RecordingController {
 
     if (segment.attachStepId) {
       const step = this.steps.get(segment.attachStepId);
-      if (step && step.deletedAt === null && step.actionType === 'click' && step.workflowState === 'ai_draft') {
+      if (
+        step &&
+        step.deletedAt === null &&
+        step.actionType === 'click' &&
+        step.workflowState === 'ai_draft'
+      ) {
         const clickTemplate = buildStepTemplate({
           actionType: 'click',
           target: step.context.target ?? undefined,
@@ -971,7 +1002,11 @@ export class RecordingController {
     const display = this.displayForWindow(win);
     const stepId = newId('stp');
     const shot = await this.takeScreenshot(display, stepId, focus?.element ?? null);
-    const template = buildStepTemplate({ actionType: 'shortcut', shortcut: combo, windowTitle: win?.title || undefined });
+    const template = buildStepTemplate({
+      actionType: 'shortcut',
+      shortcut: combo,
+      windowTitle: win?.title || undefined,
+    });
     const context: StepContext = {
       shortcut: combo,
       target: null,
@@ -1063,29 +1098,39 @@ export class RecordingController {
     }
     const tutorialId = this.tutorialId;
     const relativePath = `tutorials/${tutorialId}/${stepId}.png`;
+    const absPath = join(this.paths.assetsDir, 'tutorials', tutorialId, `${stepId}.png`);
     try {
-      let image: CapturedImage | null = null;
+      mkdirSync(dirname(absPath), { recursive: true });
+      let size: { width: number; height: number } | null = null;
       let lastError: unknown = null;
-      for (let attempt = 1; attempt <= SCREENSHOT_MAX_ATTEMPTS && !image; attempt += 1) {
+      for (let attempt = 1; attempt <= SCREENSHOT_MAX_ATTEMPTS && !size; attempt += 1) {
         try {
-          image = await this.captureWithTimeout(display);
+          if (this.adapter.captureToFile) {
+            // 原生快路径：适配器直接把 PNG 写到目标文件，避免整张位图经主进程内存与 IPC 往返。
+            const nativeSize = await this.captureToFileWithTimeout(display, absPath);
+            if (!nativeSize || !(nativeSize.width > 0) || !(nativeSize.height > 0))
+              throw new Error('截图尺寸非法');
+            size = { width: nativeSize.width, height: nativeSize.height };
+          } else {
+            // 兼容路径（测试替身与非 Windows 适配器）：取回 PNG Buffer 后由控制器落盘。
+            const image = await this.captureWithTimeout(display);
+            if (!image || !image.png || image.png.length === 0 || image.width <= 0 || image.height <= 0) {
+              throw new Error('截图数据为空或尺寸非法');
+            }
+            writeFileSync(absPath, image.png);
+            size = { width: image.width, height: image.height };
+          }
         } catch (error) {
           lastError = error;
           // 队列仍会等待这一段完成；只在重试前让出 200 ms，不做指数退避。
           if (attempt < SCREENSHOT_MAX_ATTEMPTS) await new Promise((resolve) => setTimeout(resolve, 200));
         }
       }
-      if (!image) throw lastError ?? new Error('截图失败');
-      if (!image || !image.png || image.png.length === 0 || image.width <= 0 || image.height <= 0) {
-        return { ...this.failedShot('截图数据为空或尺寸非法'), maskFallback: false };
-      }
-      const absPath = join(this.paths.assetsDir, 'tutorials', tutorialId, `${stepId}.png`);
-      mkdirSync(dirname(absPath), { recursive: true });
-      writeFileSync(absPath, image.png);
+      if (!size) throw lastError ?? new Error('截图失败');
 
       let annotation: AnnotationJson = {
         schemaVersion: 1,
-        image: { width: image.width, height: image.height },
+        image: { width: size.width, height: size.height },
         shapes: [],
         comments: [],
       };
@@ -1095,16 +1140,16 @@ export class RecordingController {
           id: newId('shp'),
           display,
           controlRectPhysical: sensitiveElement.rectPhysical,
-          storedWidth: image.width,
-          storedHeight: image.height,
+          storedWidth: size.width,
+          storedHeight: size.height,
         });
-        annotation = withLockedMask(annotation, auto.shape, image.width, image.height);
+        annotation = withLockedMask(annotation, auto.shape, size.width, size.height);
         maskFallback = auto.fallbackToFullImage;
       }
       return {
         screenshotPath: relativePath,
-        imageWidth: image.width,
-        imageHeight: image.height,
+        imageWidth: size.width,
+        imageHeight: size.height,
         annotation,
         screenshotError: null,
         maskFallback,
@@ -1147,6 +1192,42 @@ export class RecordingController {
             settled = true;
             clearTimeout(timer);
             reject(error);
+          },
+        );
+    });
+  }
+
+  private captureToFileWithTimeout(
+    display: DisplaySnapshot,
+    absPath: string,
+  ): Promise<{ width: number; height: number }> {
+    return new Promise<{ width: number; height: number }>((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        reject(new Error(`截图超时（${SCREENSHOT_TIMEOUT_MS} ms）`));
+      }, SCREENSHOT_TIMEOUT_MS);
+      const captureToFile = this.adapter.captureToFile;
+      if (!captureToFile) {
+        clearTimeout(timer);
+        reject(new Error('原生截图不可用'));
+        return;
+      }
+      Promise.resolve()
+        .then(() => captureToFile.call(this.adapter, display, absPath))
+        .then(
+          (size) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            resolve(size);
+          },
+          (error: unknown) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            reject(error instanceof Error ? error : new Error(String(error)));
           },
         );
     });

@@ -44,7 +44,8 @@ export function diffTextValue(before: string, after: string): { inserted: string
   while (prefix < maxPrefix && before[prefix] === after[prefix]) prefix += 1;
   let suffix = 0;
   const maxSuffix = Math.min(before.length, after.length) - prefix;
-  while (suffix < maxSuffix && before[before.length - 1 - suffix] === after[after.length - 1 - suffix]) suffix += 1;
+  while (suffix < maxSuffix && before[before.length - 1 - suffix] === after[after.length - 1 - suffix])
+    suffix += 1;
   const inserted = after.slice(prefix, after.length - suffix);
   // 纯删除（插入片段为空）或没有新增内容时，无法把“输入了什么”描述成片段。
   if (inserted.length === 0) return { inserted: '', changed: true };
@@ -100,7 +101,11 @@ export interface AttachStepState {
 }
 
 /** 输入段开始后 3 秒内、同窗口、未合并的点击步骤可以吸收输入摘要，避免“点击输入框”+“打字”拆成两步。 */
-export function canAttachInputToClick(step: AttachStepState, inputStartTs: number, inputWindowKey: string): boolean {
+export function canAttachInputToClick(
+  step: AttachStepState,
+  inputStartTs: number,
+  inputWindowKey: string,
+): boolean {
   if (step.actionType !== 'click') return false;
   if (step.clickCount !== 1) return false;
   if (step.hasPasswordInput) return false;

@@ -31,7 +31,10 @@ function latestVersionOf(migrations: readonly Migration[]): number {
   return migrations.reduce((max, migration) => Math.max(max, migration.version), 0);
 }
 
-export function runMigrations(db: Db, migrations: readonly Migration[] = MIGRATIONS): { from: number; to: number } {
+export function runMigrations(
+  db: Db,
+  migrations: readonly Migration[] = MIGRATIONS,
+): { from: number; to: number } {
   const from = getUserVersion(db);
   const latest = latestVersionOf(migrations);
   if (from > latest) {

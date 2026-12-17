@@ -82,22 +82,30 @@ export class UiaClient {
       if (!pending) continue;
       this.pending.delete(message.id);
       clearTimeout(pending.timer);
-      pending.resolve(message.ok ? message.data ?? null : null);
+      pending.resolve(message.ok ? (message.data ?? null) : null);
     }
   }
 
-  request(cmd: 'focus' | 'elementAt', args: Record<string, number> = {}): Promise<unknown> {
+  /**
+   * 发送一条 JSON-lines 请求。capture 由原生 GDI 直接写 PNG，耗时远大于 UIA 查询，
+   * 调用方可传入独立的 timeoutMs（仍须小于录制层的 SCREENSHOT_TIMEOUT_MS）。
+   */
+  request(
+    cmd: 'focus' | 'elementAt' | 'capture',
+    args: Record<string, number | string> = {},
+    timeoutMs?: number,
+  ): Promise<unknown> {
     const child = this.ensureChild();
     if (!child) return Promise.resolve(null);
     return new Promise((resolve) => {
       const id = this.nextId++;
-      const timeoutMs = this.everReady ? UIA_QUERY_TIMEOUT_MS : UIA_STARTUP_TIMEOUT_MS;
+      const waitMs = timeoutMs ?? (this.everReady ? UIA_QUERY_TIMEOUT_MS : UIA_STARTUP_TIMEOUT_MS);
       const timer = setTimeout(() => {
         this.pending.delete(id);
         // 助手挂死：杀掉进程，下一次查询重新拉起（期间调用方得到 null 并走回退）。
         this.restart();
         resolve(null);
-      }, timeoutMs);
+      }, waitMs);
       this.pending.set(id, { resolve, timer });
       try {
         child.stdin.write(`${JSON.stringify({ id, cmd, ...args })}\n`);

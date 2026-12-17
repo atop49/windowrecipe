@@ -5,10 +5,12 @@
 | 迭代目标 | 打通“热键开始 → 捕获 → 截图合并 → 停止 → 教程草稿 → 教程库”的纵向切片（M1 录制可回放） |
 | 时间 | 2026-12-17 |
 | 版本 | 1.0.0（迭代一开发版） |
-| 代码状态 | 源码 + 本地构建 + 本地 Git 仓库（分支 `main`，标签 `iter-1-recording`）；`git` 位于 `C:\Users\王骐\AppData\Local\Programs\Git\cmd\git.exe`（未加入 PATH）；未配置公开远端 |
+| 代码状态 | 源码 + 本地构建 + 本地 Git 仓库（分支 `main`，标签 `iter-1-recording` 指向本节 §9 的收尾提交）；`git` 位于 `C:\Users\王骐\AppData\Local\Programs\Git\cmd\git.exe`（未加入 PATH）；未配置公开远端 |
 | 对应方案 | `../WindowRecipe 开发方案与实施计划 V1.0.pdf` 第 6 章 6.3 节（I1-01～I1-09）、6.8 节（DoD） |
 
 > 本记录遵循“只写做过并有证据的事”。未执行或未通过的检查在文中单独标明；测试结论来自本机自动化与合成输入走查，不等同于干净测试机上的完整人工验收。
+
+> **阅读顺序说明（2026-12-17 16:00 更新）**：第 1–8 节保留首轮收口时的记录，其中“44 项单测、性能未测、人工彩排未做、干净环境未验收、测试报告为旧值”等表述均为当时事实。15:20 之后完成的性能基准、原生截图优化、自动化现场彩排、干净应用状态安装验收、文档同步与 Git 收尾补记统一写在本节之后的 **§9 收尾补测记录**；最终状态以 §9 与 `docs/test-report.md` §10 为准，原始段落不静默改写。
 
 ## 1. 迭代范围与完成状态
 
@@ -18,13 +20,13 @@
 | I1-02 共享契约与纯函数 | zod schema、稳定错误码、渲染规则纯函数、输入/密码/模板规则、单测 | **完成** | 见 `src/shared/`；shared 层单测 19 项通过。 |
 | I1-03 数据层 | SQLite（WAL）、7 张表迁移、备份、教程/步骤/会话仓储、示例服务 | **完成** | 7 张表 + `settings` 表；数据层单测 7 项通过；开发实例已完成真实读写。 |
 | I1-04 宿主与热键 | 单实例、主窗口、托盘、隐藏/恢复、全局热键注册与冲突、快捷键设置 | **完成** | 主窗口单实例与最小尺寸；托盘菜单随录制状态刷新；三个全局热键可修改、应用、冲突时保留原键并可一键恢复默认；录制时隐藏主窗口、停止或失败时恢复。托盘为静态三色资源，未做运行期动态换图标。 |
-| I1-05 输入捕获与 UIA 助手 | `uiohook-napi` 适配、事件队列、C# UIA 助手、前台窗口与编辑焦点查询、多屏/DPI | **完成（有边界）** | `uiohook-napi` 事件归一化 + 队列；`resources/UiaHelper.cs` 及其编译脚本；主进程经命名管道查询；失败时降级 ASCII 输入兜底。contenteditable 兜底已实测。现代记事本 / WinUI Document 的 UIA TextPattern 路径未在干净环境复验（见 §4）。 |
-| I1-06 录制控制器 | 五态、点击触发截图、1.2 s / 48 DIP 合并、1.5 s 空闲收口、3 s 输入附着、密码与自动遮挡、截图占位/替换、手动补步、模板 | **完成** | 五态 `idle/recording/paused/stopping/error`；操作与生成在队列中串行执行；截图 6 s 超时并重试 1 次（见 §3.3），二次失败才生成占位；`recording` 单测 18 项通过；E2E 与开发实例已实际录出带截图的步骤。 |
+| I1-05 输入捕获与 UIA 助手 | `uiohook-napi` 适配、事件队列、C# UIA 助手、前台窗口与编辑焦点查询、多屏/DPI | **完成（有边界）** | `uiohook-napi` 事件归一化 + 队列；`resources/UiaHelper.cs` 及其编译脚本；主进程经命名管道查询；失败时降级 ASCII 输入兜底。contenteditable 兜底已实测。收尾阶段助手新增原生 GDI 截屏命令（见 §9.1），并记录钩子耗时的性能采样。现代记事本 / WinUI Document 的 UIA TextPattern 路径未在干净环境复验（见 §4、§9.5）。 |
+| I1-06 录制控制器 | 五态、点击触发截图、1.2 s / 48 DIP 合并、1.5 s 空闲收口、3 s 输入附着、密码与自动遮挡、截图占位/替换、手动补步、模板 | **完成** | 五态 `idle/recording/paused/stopping/error`；操作与生成在队列中串行执行；截图 6 s 超时并重试 1 次（见 §3.3），二次失败才生成占位；收尾阶段优先使用原生 GDI 截屏（失败回退 `desktopCapturer` 缓冲），见 §9.1；`recording` 单测 20 项通过；E2E、现场彩排与安装版彩排均实际录出带截图的步骤。 |
 | I1-07 教程库与示例 | 卡片、搜索、状态筛选、回收站、彻底删除确认、首次引导、示例加载 | **完成** | 教程库搜索与全部/草稿/已导出筛选、重命名、软删除、回收站恢复、彻底删除二次确认；示例一键加载（未修改复用、已修改复制副本）。E2E 已验证空态、加载、改名、删除、恢复、彻底删除全程。 |
 | I1-08 编辑器只读骨架 | 三栏骨架、步骤列表、只读步骤预览、资产读取、加载/空/错误态 | **完成（只读预览版）** | 编辑器顶栏显示教程标题（可直接改名并保存）、步骤列表、步骤只读预览（截图经 `wr-asset://` 读取，标注由共享规则在画布预览）、元信息面板；完整富文本/标注编辑、确认状态机与导出留迭代二/三。界面中已标注“迭代一预览版”。 |
-| I1-09 验证、记录与打包 | 单测、E2E、打包配置、NSIS 安装包、README、迭代记录、标签 | **部分完成** | 单测 44 项通过、E2E 37 项断言通过、`npm run verify` 与 `npm run package` 成功；NSIS 安装包构建、静默安装、已安装副本冒烟与卸载通过；Git 仓库已初始化、迭代一代码与文档已提交并创建标签 `iter-1-recording`（首次提交 `b555b8e`，标签指向包含文档补记的最新提交）。未做完整 5 分钟人工 M1 彩排、干净测试账户/第二台机器验证；性能指标未测；仓库尚无公开远端。 |
+| I1-09 验证、记录与打包 | 单测、E2E、打包配置、NSIS 安装包、README、迭代记录、标签 | **完成（自动化与性能达标；人工口述彩排、公开远端待后续）** | 首轮收口：单测 44 项、E2E 37 项断言、`npm run verify` 与 `npm run package` 成功、NSIS 安装/冒烟/卸载通过（§4）。收尾补测：单测 **46 项**通过、E2E 37 项断言通过、现场彩排 **38/38** 通过、安装版干净数据目录彩排 **38/38** 通过、性能基准 P95 **414.03 ms**（旧路径 875.67 ms）、`npm run verify` 与 `npm run package` 成功；Git 仓库已提交收尾改动并把标签 `iter-1-recording` 指向收尾提交（§9）。**未做**作者本人 5 分钟口述彩排、全新 Windows 用户/VM 验收与公开远端。 |
 
-**完成度口径：** 9 项任务中 7 项完成、1 项完成（有边界）、1 项部分完成；核心可演示路径已经打通，但迭代一还不能按课程最终标准称为“已验收完毕”，未完成项列于 §7。
+**完成度口径（截至 §9 收尾）：** 9 项任务均已完成主体交付并通过本机自动化/性能/彩排验证；其中 I1-05 存在已知输入边界，I1-09 中的人工口述彩排、公开远端、全新 Windows 测试账户/VM 仍待作者本人或后续迭代补齐（见 §9.5）。迭代一可按“功能与自动化验证通过，人工口述彩排待本人执行”对外描述，不应声称已完成全部课程最终验收。
 
 ## 2. 交付内容
 
@@ -42,14 +44,14 @@
 
 - 主进程：`src/main/index.ts`（窗口/托盘/悬浮条/单实例/内容安全策略）、`src/main/ipc.ts`、`src/main/paths.ts`、`src/main/settings.ts`
 - 数据层：`src/main/db/connection.ts`、`migrations.ts`、`rows.ts`、`tutorialRepository.ts`、`stepRepository.ts`、`sessionRepository.ts`、`ids.ts`
-- 录制：`src/main/recording/controller.ts`、`keys.ts`、`systemAdapter.ts`、`windowsAdapter.ts`、`uiaClient.ts`
+- 录制：`src/main/recording/controller.ts`、`keys.ts`、`systemAdapter.ts`、`windowsAdapter.ts`、`uiaClient.ts`、`perf.ts`（仅在 `WR_PERF_LOG` 开启时写入性能样本）
 - 服务：`src/main/services/tutorialService.ts`、`sampleService.ts`、`hotkeyService.ts`
 - 共享：`src/shared/`（契约、常量、错误、zod schema、合并/输入/坐标/密码遮挡/模板/富文本与渲染纯函数）
 - 预加载：`src/preload/index.ts`（`windowRecipe` 白名单 API）
 - 渲染层：`src/renderer/src/`（`App.tsx`、`components/`、`lib/format.ts`、`styles.css`）
-- 资源：`resources/UiaHelper.cs` + `resources/UiaHelper.exe`（由 `scripts/build-uia-helper.ps1` 编译）、两个示例的截图与 JSON、应用与托盘图标
-- 自动化：`tests/unit/shared.test.ts`、`db.test.ts`、`recording.test.ts`；`tests/e2e/run-e2e.mjs` 与 `tests/e2e/fixtures/input-target/`
-- 证据：`docs/evidence/iter-1/`（E2E 的 5 张截图与 `last-run.json`）
+- 资源：`resources/UiaHelper.cs` + `resources/UiaHelper.exe`（由 `scripts/build-uia-helper.ps1` 编译，收尾后含 `capture` 截屏命令）、两个示例的截图与 JSON、应用与托盘图标
+- 自动化：`tests/unit/shared.test.ts`、`db.test.ts`、`recording.test.ts`；`tests/e2e/run-e2e.mjs` 与 `tests/e2e/fixtures/input-target/`；`tests/perf/`（性能基准）；`tests/rehearsal/m1.mjs`（现场与安装版彩排）
+- 证据：`docs/evidence/iter-1/`（首轮 E2E 5 张截图与 `last-run.json`；`perf/`、`rehearsal/`、`clean-install/`），汇总见 §9.6
 
 ### 2.3 数据库
 
@@ -78,6 +80,8 @@
 - `npm run lint` 初次 189 个错误主要为缺少 Node/浏览器全局变量声明，补充 `globals` 配置并修复 4 处真实规则问题（未用变量、`prefer-const`、控制字符正则等），现已通过。
 
 ## 4. 验证证据
+
+> 本节表格是 15:00 首轮收口的快照（单测 44 项、性能未测、未做现场彩排/干净应用状态验收）；收尾阶段的补测结果、46 项单测、性能数字与安装包新哈希见 §9。
 
 ### 4.1 自动化检查（2026-12-17）
 
@@ -173,6 +177,8 @@ E2E 证据：`docs/evidence/iter-1/01-library-empty.png` ～ `05-recording-edito
 
 ## 7. M1 出口评审与遗留事项
 
+> 本节是 15:00 首轮评审的快照；其中第 2、3 条与性能测量已在收尾阶段部分或全部补测，结论见 §9。
+
 **M1（录制可回放）中已具备的证据**
 - 从空库加载示例并打开；从开始录制到停止回放形成草稿；记录含真实截图与输入汇总步骤（连点合并规则由单测覆盖）；手动补步；快捷键设置；回收站全流程；打包、安装、卸载、已安装副本冒烟；以上均有自动化或半自动记录。
 
@@ -206,4 +212,63 @@ E2E 证据：`docs/evidence/iter-1/01-library-empty.png` ～ `05-recording-edito
 | 方案文档 | `..\WindowRecipe 开发方案与实施计划 V1.0.pdf`（仓库上一级目录） |
 | Git 仓库与迭代一标签 | `windowrecipe/.git`（分支 `main`；首次提交 `b555b8e`，标签 `iter-1-recording`，`git log` 查看完整记录） |
 
-> 生成/更新日期：2026-12-17。若后续补做性能测量、干净环境走查或配置公开远端，请在本文件追加“补测记录”而不是直接改写上述事实为“已通过”。
+> 首轮收口日期：2026-12-17 15:00。收尾补测见 §9。若后续补做公开远端、全新测试账户/VM 或 5 分钟人工口述彩排，请继续在本文件追加记录，不要改写历史事实为“已通过”。
+
+## 9. 收尾补测记录（2026-12-17 15:20–16:10）
+
+> 本节记录 §4–§7 之后的补测与收尾，与 `docs/test-report.md` 第 10 节互相对应；原始首轮记录保留在 §4–§7，不被静默改写。
+
+### 9.1 性能基准与截图链路优化
+
+- **测什么**：点击到 PNG 文件落盘的端到端延迟（鼠标按下事件 → 窗口级 300 ms 收口 → 合并判定 → 截屏 → 写文件 → 步骤入库完成），以及 2000 次键盘、左键钩子回调内耗时。目标：点击→落盘 P95 ≤ 500 ms；2000 次回调 P99 ≤ 20 ms。
+- **怎么测**：新增 `src/main/recording/perf.ts`（仅在 `WR_PERF_LOG` 开启时记录钩子进入/处理结束时间、样本与标记，退出时原子写文件；生产默认关闭）、`tests/perf/InputInjector.cs`（编译为 `tests/perf-artifacts/InputInjector.exe`，向隔离靶机窗口注入真实系统级焦点/点击/按键/热键）和 `tests/perf/run-perf.mjs`（`npm run perf`；启动开发构建 + 隔离数据目录 + 隔离靶机，采集后自动清理）。指标口径、环境、原始样本均在 `tests/perf-artifacts/` 与 `docs/evidence/iter-1/perf/`。
+- **旧路径结果**：`desktopCapturer` 截屏 + 300 ms 收口 → P95 **875.67 ms**（P50 867.62 ms，n=40），不达标；钩子回调 P99 键盘 0.03 ms / 左键 0.28 ms，达标。Electron 微基准显示 `desktopCapturer.getSources` 约 380–434 ms、缩略图 PNG 编码约 170 ms，GDI 原型截屏 + PNG 保存合计约 87–100 ms。
+- **优化**：在 `resources/UiaHelper.cs` 增加 `capture` 命令，用 GDI `CopyFromScreen` 截屏并保存 PNG（写到 `.tmp` 后原子改名，优先写入调用方指定路径）；`UiaClient` 增加 `capture`（长超时、独立请求队列）；`SystemAdapter` 增加可选 `captureToFile`（占位缓冲返回 `null`）；`WindowsAdapter` 优先走原生截屏，失败返回 `null` 由控制器回退原 `desktopCapturer` 缓冲；`scripts/build-uia-helper.ps1` 增加 `System.Drawing.dll` 引用并重建 `resources/UiaHelper.exe`。原截图 6 s 超时与 1 次重试策略不变，合并规则不变。
+- **新结果**：点击→落盘 P95 **414.03 ms**（n=40，2 次预热不计；P50 409.32 ms、均值 409.25 ms、P99 418.63 ms、min 395.53 ms、max 421.38 ms），**达标**；键盘回调内 P99 **0.03 ms**（n=2000），左键回调内 P99 **0.28 ms**（n=42），**达标**；点击标记到钩子回调送达 P99 约 2.59 ms，按键约 1 ms。数据来自同一台开发机（Windows 11 NT 10.0.26300 x64、i9-14900HX、约 16 GB、32 逻辑核、单屏 2560×1600 @150%、Electron 43.10.0、Node 24.22.1）。
+- **口径与限制**：应用以开发构建运行（`isPackaged:false`，由 Playwright 启动）；输入是系统级合成注入（`SendInput`/`keybd_event`）到自建测试窗口，不是物理鼠标；计时结束点是 PNG 已写入磁盘、步骤入库完成，不是画面可见；只测单屏 150% 缩放与单次 2 分钟内的采样，不代表多显示器、低配机器、长时录制或安装版构建的性能。
+- **回归**：`tests/unit/recording.test.ts` 由 18 项增至 **20 项**（原生截屏路径与失败回退），全部 **46 项通过**；`npm run verify` 通过（typecheck、lint、46 项单测、生产构建、UIA 编译）；`npm run test:e2e` 重新执行 **37 项断言通过**。
+- **方案文档同步**：`D:\个人作品\WindowRecipe 开发方案与实施计划 V1.0.docx/.pdf` 已按 6 s 超时 + 1 次重试同步相关章节并重新导出（132 页）。
+
+### 9.2 自动化现场彩排（无人声口述）
+
+- 脚本 `tests/rehearsal/m1.mjs`（`npm run test:rehearsal`）：启动独立 `WR_USER_DATA_DIR` 的 `release/win-unpacked/WindowRecipe.exe`（或 `WR_REHEARSAL_EXE` 指定的安装版）与隔离靶机窗口，使用真实合成全局热键与系统键鼠输入，走完：空库 → 加载示例 → 热键开始（主窗隐藏、HUD 显示）→ 同区域 3 连点合并为 1 步 → 点击输入框并键入 `hello world`（ASCII 兜底，输入段附着到点击步骤）→ 暂停期间点击被忽略 → 继续 → 补一步 → 热键停止后自动进入编辑器（3 步均有真实截图）→ 返回教程库等 2 s 不被自动拉回 → 回收站移入/恢复/再次移入/输入“彻底删除”确认后彻底清除。
+- **结果**：**38/38 断言通过**，总用时 **29,789 ms**；热键开始/暂停/继续/停止响应 50 / 18 / 39 / 41 ms；录制中内存均值 **588.4 MB**（峰值 611.8 MB）、CPU 均值折算整机 **0.3%**；空闲内存 683.8 MB。证据：`docs/evidence/iter-1/rehearsal/`（`rehearsal-result.json` + 00–09 截图）。
+- 脚本自身两处修正：结果读取由 `tutorial.steps` 改为 `tutorials.get(...).value` 的 `{ tutorial, steps }`（应用 API 未改）；`collectMetrics` 的 PowerShell 路径由错误双反斜杠修正为正确转义。它们分别修复了彩排断言脚本与指标采集脚本，不涉及应用缺陷。
+- 已知非阻断小问题：生成的点击步骤纯文本说明仍是通用“点击「目标」区域”，输入文字只进入步骤标题；不影响回放与验收，留待迭代二 AI/模板文案优化。
+
+### 9.3 干净应用状态下的安装验收（本机）
+
+- **前置**：开发期 `%APPDATA%\windowrecipe` 完整备份并移出到 `windowrecipe/_work/userdata-dev-backup-20261217/`（56 个文件，11,602,977 字节），使安装版从“无教程、无设置的首次启动状态”开始；随后静默运行 `release/WindowRecipe-1.0.0-x64-setup.exe /S`：退出码 0，安装到 `C:\Users\王骐\AppData\Local\Programs\WindowRecipe`（每用户安装），主程序版本 1.0.0.0，HKCU 卸载项 `WindowRecipe 1.0.0`，桌面与开始菜单快捷方式已创建，安装版 `resources/UiaHelper.exe` 与仓库构建产物 SHA-256 一致。
+- **安装版彩排**：`WR_REHEARSAL_EXE=<安装目录>\WindowRecipe.exe`，`WR_REHEARSAL_USE_DEFAULT_DATA=1`（不设 `WR_USER_DATA_DIR`，使用默认 `%APPDATA%\windowrecipe`）执行同一彩排：**38/38 断言通过**，总用时 **28,516 ms**；热键响应 48 / 27 / 22 / 55 ms；录制中内存均值 **583.4 MB**、CPU 约 **0.3%** 整机、空闲 702.7 MB。`rehearsal-result.json` 记录 `app` 指向安装目录、`pageUrl` 指向安装目录内 `resources/app.asar/out/renderer/index.html`、`dataDirMode=app-default`；结束后默认数据目录按脚本清理（再次启动仍为首次启动状态）。证据：`docs/evidence/iter-1/clean-install/`（`rehearsal-result.json` + 00–09 截图）。
+- **当前安装包**：`release/WindowRecipe-1.0.0-x64-setup.exe`，126,673,990 字节，生成于 2026-12-17 15:44:21，SHA-256 `C74681D75D5C5DB501D2CED5760A07A43F48C5E67804DA62D7AA75BC912ADFE5`。
+- **边界**：这是本机上“干净应用状态 + 安装版 + 默认数据目录 + 不依赖源码目录”的验收，**不是**全新 Windows 测试账户、Windows Sandbox 或第二台机器验收。本机为 Windows 11 家庭版、当前用户非管理员，Windows Sandbox 不可用；静默安装没有弹窗，未人工目视确认 SmartScreen 提示文案。
+- 应用目前保持安装状态以便直接双击体验；若需恢复开发期数据，将 `_work/userdata-dev-backup-20261217` 复制回 `%APPDATA%\windowrecipe` 即可。
+
+### 9.4 5 分钟人工彩排
+
+- 执行单与口播稿：`docs/evidence/iter-1/rehearsal/5min-rehearsal-script.md`（0:00–5:00 十段动作/预期/口播稿、前检查、彩排后本人签名记录表），把 9.2/9.3 的主链路放进 5 分钟节奏并补齐讲解、边界与工程状态说明。
+- **状态：待作者本人执行。** AI 与合成输入不能替代本人出镜口述、现场判断和签字；请按执行单完整走一遍并填写记录表。完成前，对外只能表述为“自动化彩排与安装版验收通过，人工口述彩排待本人完成”。
+
+### 9.5 遗留事项与迭代一出口结论
+
+1. **公开 Git 远端**：本地仓库已补建并含迭代一完整提交与标签；但 GitHub 上 `atop49/windowrecipe` 不存在，本机无 `gh` CLI、无可用 `GH_TOKEN`/`GITHUB_TOKEN`，HTTPS 凭据管理器中也无 GitHub 凭据；SSH 密钥认证为 `atop49` 可用，但不能代替创建仓库的授权。配置公开远端属于对外发布动作，需用户授权或本人创建后执行 `git remote add origin ... && git push -u origin main --tags`。
+2. **人工 5 分钟口述彩排**：见 §9.4，待作者本人完成。
+3. **全新 Windows 测试账户 / 虚拟机 / 第二台机器验收**：未做；本机 Windows Sandbox 不可用。当前证据只支撑“本机干净应用状态 + 安装版验收通过”。
+4. **未验证项**：长时录制稳定性（>2 分钟/久录浸泡）、多显示器与不同缩放组合、真实密码框遮挡输入、快捷键冲突提示 UI 端到端、崩溃/断电恢复、现代记事本 TextPattern 路径复验、静默安装 SmartScreen 可视化提示文案。
+5. **迭代一出口结论**：M1“录制可回放”主链路已可演示、可回放、可复现；性能目标在开发机单屏 150% 条件下达标；本机干净应用状态安装版彩排通过。课程最终验收仍缺人工口述彩排、公开源码链接、全新环境验收与迭代二/三交付物（`docs/test-report.md` §10 同口径）。
+
+### 9.6 新增证据索引
+
+| 证据 | 位置 |
+| --- | --- |
+| 性能基准原始结果与时间线 | `tests/perf-artifacts/`（`perf-result.json`、`perf-samples.json`、`clicks-timeline.txt`、`keys-timeline.txt`）；副本在 `docs/evidence/iter-1/perf/` |
+| 现场彩排结果与截图 | `docs/evidence/iter-1/rehearsal/`（`rehearsal-result.json`、00–09 截图） |
+| 5 分钟人工彩排执行单 | `docs/evidence/iter-1/rehearsal/5min-rehearsal-script.md`（待本人执行并填表） |
+| 安装版干净数据目录彩排证据 | `docs/evidence/iter-1/clean-install/`（`rehearsal-result.json`、00–09 截图） |
+| 更新后的测试报告 | `docs/test-report.md`（§6 性能、§7 遗留、§10 收尾补测记录） |
+| 回归结果 | `tests/e2e-artifacts/last-run.json`（37 项断言）；`docs/evidence/iter-1/last-run.json` 的首轮快照仍保留 |
+
+### 9.7 Git 收尾
+
+- 分支 `main`；迭代一首次功能提交为 `b555b8e`，首轮文档补记为 `34b4ba0`。收尾阶段把性能优化、彩排/安装验收脚本、测试报告与记录、证据文件一并提交为收尾提交；附注标签 `iter-1-recording` 指向该收尾提交（`git log -1`、`git show iter-1-recording --stat` 可查）。未重写既有提交历史，未向任何远端推送。
+- 本地 Git 位于 `C:\Users\王骐\AppData\Local\Programs\Git\cmd\git.exe`（未加入系统 PATH）；源码交付不含 `node_modules/`、`out/`、`release/`（安装包单独提交/归档）。

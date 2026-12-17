@@ -1,5 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { CheckCircle2, HardDrive, Info, Keyboard, Pause, Play, RefreshCw, RotateCcw, Square } from 'lucide-react';
+import {
+  CheckCircle2,
+  HardDrive,
+  Info,
+  Keyboard,
+  Pause,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Square,
+} from 'lucide-react';
 import type { HotkeyAction } from '@shared/constants';
 import type { AppInfo, HotkeysView } from '@shared/types';
 import { api, errorText, unwrap } from '../api';
@@ -26,9 +36,11 @@ export function SettingsPage(): ReactNode {
   const applyView = (next: HotkeysView): void => {
     setView(next);
     setDrafts({
-      start: next.items.find((item) => item.action === 'start')?.accelerator ?? next.defaultAccelerators.start,
+      start:
+        next.items.find((item) => item.action === 'start')?.accelerator ?? next.defaultAccelerators.start,
       stop: next.items.find((item) => item.action === 'stop')?.accelerator ?? next.defaultAccelerators.stop,
-      pause: next.items.find((item) => item.action === 'pause')?.accelerator ?? next.defaultAccelerators.pause,
+      pause:
+        next.items.find((item) => item.action === 'pause')?.accelerator ?? next.defaultAccelerators.pause,
     });
   };
 
@@ -137,7 +149,9 @@ export function SettingsPage(): ReactNode {
             快捷键与录制
           </div>
           <h1>让录制随手可用</h1>
-          <p>全局快捷键在应用最小化到托盘时同样有效。修改会立即生效；如果组合已被其他程序占用，原快捷键保持不变。</p>
+          <p>
+            全局快捷键在应用最小化到托盘时同样有效。修改会立即生效；如果组合已被其他程序占用，原快捷键保持不变。
+          </p>
         </div>
       </div>
 
@@ -156,11 +170,21 @@ export function SettingsPage(): ReactNode {
               <p>格式示例：Control+Alt+R、Control+Shift+F9。使用字母或功能键均可。</p>
             </div>
             <div className="card-head-actions">
-              <button type="button" className="btn ghost small" disabled={busy !== null} onClick={() => void retry()}>
+              <button
+                type="button"
+                className="btn ghost small"
+                disabled={busy !== null}
+                onClick={() => void retry()}
+              >
                 {busy === 'retry' ? <Spinner size={14} /> : <RefreshCw size={14} aria-hidden="true" />}
                 重试注册
               </button>
-              <button type="button" className="btn ghost small" disabled={busy !== null} onClick={() => void resetAll()}>
+              <button
+                type="button"
+                className="btn ghost small"
+                disabled={busy !== null}
+                onClick={() => void resetAll()}
+              >
                 {busy === 'reset' ? <Spinner size={14} /> : <RotateCcw size={14} aria-hidden="true" />}
                 恢复默认
               </button>

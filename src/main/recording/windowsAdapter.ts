@@ -1,8 +1,10 @@
 import { createRequire } from 'node:module';
+import { writeFileSync } from 'node:fs';
 import { desktopCapturer, screen } from 'electron';
 import type { UiohookKeyboardEvent, UiohookMouseEvent } from 'uiohook-napi';
 import { AppError } from '../../shared/errors';
 import type { DisplaySnapshot } from '../../shared/rules/coords';
+import { perfRecorder } from './perf';
 import type { FocusInfo, HelperElement, HelperWindow, SystemAdapter } from './systemAdapter';
 import { UiaClient } from './uiaClient';
 
@@ -77,7 +79,11 @@ function toWindow(raw: RawWindow | null | undefined): HelperWindow | null {
   const title = typeof raw.title === 'string' ? raw.title : '';
   const processName = typeof raw.processName === 'string' ? raw.processName : '';
   const handle =
-    typeof raw.handle === 'string' && raw.handle ? raw.handle : finiteNumber(raw.handle) !== null ? String(raw.handle) : null;
+    typeof raw.handle === 'string' && raw.handle
+      ? raw.handle
+      : finiteNumber(raw.handle) !== null
+        ? String(raw.handle)
+        : null;
   const processId = finiteNumber(raw.processId);
   return {
     handle,
@@ -123,10 +129,22 @@ function pngSize(png: Buffer): { width: number; height: number } | null {
   return { width, height };
 }
 
+function nativeCaptureSize(data: unknown): { width: number; height: number } | null {
+  if (!data || typeof data !== 'object') return null;
+  const raw = data as { width?: unknown; height?: unknown };
+  const width = finiteNumber(raw.width);
+  const height = finiteNumber(raw.height);
+  if (width === null || height === null || width <= 0 || height <= 0) return null;
+  return { width, height };
+}
+
+/** 原生截图请求的等待上限；必须小于控制器单次截图超时（6000 ms），超时后助手会重启并回退。 */
+const NATIVE_CAPTURE_TIMEOUT_MS = 4000;
+
 /**
  * Windows 平台适配器：
  * - 输入事件：uiohook-napi（负载的钩子回调里只做入队，不做 IO）；
- * - 屏幕采集：Electron desktopCapturer；
+ * - 屏幕采集：UiaHelper 原生 GDI 直接写 PNG（快路径）；不可用时回退 Electron desktopCapturer；
  * - 窗口/控件：UiaHelper.exe（系统自带 .NET Framework 编译，无额外原生依赖）；
  * - 显示器信息：Electron screen。
  */
@@ -139,20 +157,39 @@ export class WindowsAdapter implements SystemAdapter {
   private sink: InputSink | null = null;
 
   private readonly onMouseDown = (event: UiohookMouseEvent): void => {
-    // uiohook button=1 为左键；右键/中键不触发截图步骤（右键菜单可作为点击目标由左键确认）。
-    if (event.button !== 1) return;
-    this.sink?.onMouseDown({ ts: Date.now(), x: Math.round(event.x), y: Math.round(event.y) });
+    const at = Date.now();
+    const startedAt = performance.now();
+    try {
+      // uiohook button=1 为左键；右键/中键不触发截图步骤（右键菜单可作为点击目标由左键确认）。
+      if (event.button !== 1) return;
+      this.sink?.onMouseDown({ ts: at, x: Math.round(event.x), y: Math.round(event.y) });
+    } finally {
+      const handlerMs = performance.now() - startedAt;
+      perfRecorder.record({
+        kind: 'mousedown',
+        at,
+        handlerMs,
+        button: typeof event.button === 'number' ? event.button : undefined,
+      });
+    }
   };
 
   private readonly onKeyDown = (event: UiohookKeyboardEvent): void => {
-    this.sink?.onKeyDown({
-      ts: Date.now(),
-      keycode: event.keycode,
-      ctrlKey: event.ctrlKey,
-      altKey: event.altKey,
-      shiftKey: event.shiftKey,
-      metaKey: event.metaKey,
-    });
+    const at = Date.now();
+    const startedAt = performance.now();
+    try {
+      this.sink?.onKeyDown({
+        ts: at,
+        keycode: event.keycode,
+        ctrlKey: event.ctrlKey,
+        altKey: event.altKey,
+        shiftKey: event.shiftKey,
+        metaKey: event.metaKey,
+      });
+    } finally {
+      const handlerMs = performance.now() - startedAt;
+      perfRecorder.record({ kind: 'keydown', at, handlerMs, keycode: event.keycode });
+    }
   };
 
   constructor(helperExePath: string) {
@@ -240,7 +277,10 @@ export class WindowsAdapter implements SystemAdapter {
     }));
   }
 
-  private async queryHelper(cmd: 'focus' | 'elementAt', args: Record<string, number> = {}): Promise<FocusInfo | null> {
+  private async queryHelper(
+    cmd: 'focus' | 'elementAt',
+    args: Record<string, number> = {},
+  ): Promise<FocusInfo | null> {
     const data = await this.uia.request(cmd, args);
     return toFocusInfo(data);
   }
@@ -274,6 +314,25 @@ export class WindowsAdapter implements SystemAdapter {
     const size = pngSize(png);
     if (!size) throw new Error('屏幕采集返回了空的图像数据');
     return { png, width: size.width, height: size.height };
+  }
+
+  async captureToFile(display: DisplaySnapshot, absPath: string): Promise<{ width: number; height: number }> {
+    // 快路径：UiaHelper 内 CopyFromScreen + Bitmap.Save(PNG) 约 90 ms，远快于 desktopCapturer.toPNG。
+    const physical = display.physical;
+    if (physical.width > 0 && physical.height > 0) {
+      const size = nativeCaptureSize(
+        await this.uia.request(
+          'capture',
+          { path: absPath, x: physical.x, y: physical.y, width: physical.width, height: physical.height },
+          NATIVE_CAPTURE_TIMEOUT_MS,
+        ),
+      );
+      if (size) return size;
+    }
+    // 慢路径：仅当原生助手不可用/写文件失败时回退，保证录制仍能继续。
+    const image = await this.capture(display);
+    writeFileSync(absPath, image.png);
+    return { width: image.width, height: image.height };
   }
 
   dispose(): void {

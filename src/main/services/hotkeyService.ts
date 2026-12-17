@@ -1,11 +1,6 @@
 import { globalShortcut } from 'electron';
 import { AppError } from '../../shared/errors';
-import {
-  DEFAULT_HOTKEYS,
-  HOTKEY_ACTIONS,
-  HOTKEY_LABELS,
-  type HotkeyAction,
-} from '../../shared/constants';
+import { DEFAULT_HOTKEYS, HOTKEY_ACTIONS, HOTKEY_LABELS, type HotkeyAction } from '../../shared/constants';
 import type { HotkeysView, HotkeyStatus } from '../../shared/types';
 import type { SettingsStore } from '../settings';
 
@@ -87,7 +82,10 @@ export class HotkeyService {
     }
     const normalized = accelerator.trim();
     if (!normalized || normalized.length > 80 || !/[+]/.test(normalized)) {
-      throw new AppError('REC_HOTKEY_CONFLICT', '快捷键格式无效，请使用「修饰键+主键」形式，例如 Control+Alt+R。');
+      throw new AppError(
+        'REC_HOTKEY_CONFLICT',
+        '快捷键格式无效，请使用「修饰键+主键」形式，例如 Control+Alt+R。',
+      );
     }
     for (const other of HOTKEY_ACTIONS) {
       if (other !== action && this.accelerators[other].toLowerCase() === normalized.toLowerCase()) {

@@ -1,5 +1,13 @@
 import type { HotkeyAction, RecordingStatus } from './constants';
-import type { Tutorial, TutorialDetail, TutorialFilter, TutorialSummary, TutorialView, SampleMeta, SampleLoadResult } from './schemas/tutorial';
+import type {
+  Tutorial,
+  TutorialDetail,
+  TutorialFilter,
+  TutorialSummary,
+  TutorialView,
+  SampleMeta,
+  SampleLoadResult,
+} from './schemas/tutorial';
 import type { Step, ActionType, WorkflowState, AiState, TextSource, SensitiveReview } from './schemas/step';
 import type { RichTextDoc, RichTextMark, RichTextNode, RichTextParagraph } from './schemas/richText';
 import type { AnnotationJson, AnnotationShape, AnnotationComment, MosaicShape } from './schemas/annotation';

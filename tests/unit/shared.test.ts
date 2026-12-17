@@ -34,7 +34,10 @@ const click = (overrides: Partial<ClickInfo> = {}): ClickInfo => ({
   ...overrides,
 });
 
-const mergeState = (lastClick: ClickInfo | null, overrides: Partial<MergeStepState> = {}): MergeStepState => ({
+const mergeState = (
+  lastClick: ClickInfo | null,
+  overrides: Partial<MergeStepState> = {},
+): MergeStepState => ({
   actionType: 'click',
   lastClick,
   hasInterveningOperation: false,
@@ -115,7 +118,12 @@ describe('输入摘要与密码保护', () => {
   it('密码与未知控件绝不返回任何按键内容', () => {
     const passwordMeta: InputFocusMeta = { ...textMeta, isPassword: true, initialValue: 'old-password' };
     const summary = summarizeInput(passwordMeta, 'new-password', 'new-password');
-    expect(summary).toEqual({ kind: 'password', summary: PASSWORD_SUMMARY, password: true, notCaptured: false });
+    expect(summary).toEqual({
+      kind: 'password',
+      summary: PASSWORD_SUMMARY,
+      password: true,
+      notCaptured: false,
+    });
     expect(JSON.stringify(summary)).not.toContain('new-password');
 
     const unknown = summarizeInput({ ...textMeta, isPassword: null }, 'secret', 'secret');
@@ -139,14 +147,22 @@ describe('输入摘要与密码保护', () => {
   it('长文本只用 200 字摘要，未知输入标记未采集', () => {
     const long = 'a'.repeat(300);
     expect(summarizeInput(textMeta, `abc${long}`, '').summary).toHaveLength(200);
-    expect(summarizeInput({ ...textMeta, valueSupported: false, initialValue: null }, null, '')).toMatchObject({
+    expect(
+      summarizeInput({ ...textMeta, valueSupported: false, initialValue: null }, null, ''),
+    ).toMatchObject({
       summary: UNCAPTURED_SUMMARY,
       notCaptured: true,
     });
   });
 
   it('输入段只能在点击后 3 秒内吸收到未合并的同窗口单击步骤', () => {
-    const base = { actionType: 'click', clickCount: 1, hasPasswordInput: false, windowKey: 'hwnd:1', lastClickTs: 5000 };
+    const base = {
+      actionType: 'click',
+      clickCount: 1,
+      hasPasswordInput: false,
+      windowKey: 'hwnd:1',
+      lastClickTs: 5000,
+    };
     expect(canAttachInputToClick(base, 8000, 'hwnd:1')).toBe(true);
     expect(canAttachInputToClick(base, 8001, 'hwnd:1')).toBe(false);
     expect(canAttachInputToClick({ ...base, clickCount: 2 }, 6000, 'hwnd:1')).toBe(false);
@@ -162,26 +178,53 @@ describe('中文本地模板', () => {
       title: '点击「保存」',
       description: '在「记事本」中点击「保存」区域。',
     });
-    expect(buildStepTemplate({ actionType: 'click', target: '保存', windowTitle: '记事本', clickCount: 3 })).toEqual({
+    expect(
+      buildStepTemplate({ actionType: 'click', target: '保存', windowTitle: '记事本', clickCount: 3 }),
+    ).toEqual({
       title: '连续点击「保存」3 次',
       description: '在「记事本」中连续点击「保存」区域 3 次。',
     });
-    expect(buildStepTemplate({ actionType: 'input', target: '密码框', windowTitle: '登录', inputKind: 'password' })).toEqual({
+    expect(
+      buildStepTemplate({
+        actionType: 'input',
+        target: '密码框',
+        windowTitle: '登录',
+        inputKind: 'password',
+      }),
+    ).toEqual({
       title: '输入密码',
       description: '在「密码框」中输入了密码（内容已隐藏）。',
     });
-    const text = buildStepTemplate({ actionType: 'input', target: '搜索框', windowTitle: '浏览器', inputKind: 'text', inputSummary: 'WindowRecipe' });
+    const text = buildStepTemplate({
+      actionType: 'input',
+      target: '搜索框',
+      windowTitle: '浏览器',
+      inputKind: 'text',
+      inputSummary: 'WindowRecipe',
+    });
     expect(text.description).toContain('输入「WindowRecipe」');
-    expect(buildStepTemplate({ actionType: 'shortcut', windowTitle: '编辑器', shortcut: 'Ctrl+S' }).description).toBe('使用快捷键 Ctrl+S 完成操作。');
-    expect(buildStepTemplate({ actionType: 'window_switch', windowTitle: '设置' }).title).toBe('切换到「设置」');
-    expect(buildStepTemplate({ actionType: 'manual', manualTitle: '检查导出文件', windowTitle: '编辑器' })).toEqual({
+    expect(
+      buildStepTemplate({ actionType: 'shortcut', windowTitle: '编辑器', shortcut: 'Ctrl+S' }).description,
+    ).toBe('使用快捷键 Ctrl+S 完成操作。');
+    expect(buildStepTemplate({ actionType: 'window_switch', windowTitle: '设置' }).title).toBe(
+      '切换到「设置」',
+    );
+    expect(
+      buildStepTemplate({ actionType: 'manual', manualTitle: '检查导出文件', windowTitle: '编辑器' }),
+    ).toEqual({
       title: '检查导出文件',
       description: '手动补录：检查导出文件。',
     });
   });
 
   it('模板不出现 markdown、不截断成半个目标，且不会为未知输入编造内容', () => {
-    const unknown = buildStepTemplate({ actionType: 'input', target: '输入框', windowTitle: '窗口', inputKind: 'unknown', inputSummary: 'secret' });
+    const unknown = buildStepTemplate({
+      actionType: 'input',
+      target: '输入框',
+      windowTitle: '窗口',
+      inputKind: 'unknown',
+      inputSummary: 'secret',
+    });
     expect(unknown.description).toContain('未采集');
     expect(JSON.stringify(unknown)).not.toContain('secret');
     const longTarget = '超长目标'.repeat(30);
@@ -228,7 +271,9 @@ describe('坐标映射', () => {
     expect(result).toEqual({ x: 72, y: 72, width: 176, height: 48 });
     const clamped = screenRectToImageRect(main, { x: 0, y: 0, width: 20, height: 20 }, 2048, 1152, 8);
     expect(clamped).toEqual({ x: 0, y: 0, width: 24, height: 24 });
-    expect(screenRectToImageRect(main, { x: 5000, y: 5000, width: 20, height: 20 }, 2048, 1152, 8)).toBeNull();
+    expect(
+      screenRectToImageRect(main, { x: 5000, y: 5000, width: 20, height: 20 }, 2048, 1152, 8),
+    ).toBeNull();
   });
 });
 
@@ -263,10 +308,29 @@ describe('密码框自动遮挡', () => {
   });
 
   it('框不可用、未知或完全在截图外时回退到覆盖全图，绝不留空', () => {
-    const nullBox = buildAutoMaskShape({ id: 'shp_auto1', display, controlRectPhysical: null, storedWidth: 1280, storedHeight: 720 });
+    const nullBox = buildAutoMaskShape({
+      id: 'shp_auto1',
+      display,
+      controlRectPhysical: null,
+      storedWidth: 1280,
+      storedHeight: 720,
+    });
     expect(nullBox.fallbackToFullImage).toBe(true);
-    expect(nullBox.shape).toMatchObject({ x: 0, y: 0, width: 1280, height: 720, locked: true, variant: 'solid' });
-    const unknownDisplay = buildAutoMaskShape({ id: 'shp_auto1', display: null, controlRectPhysical: null, storedWidth: 1280, storedHeight: 720 });
+    expect(nullBox.shape).toMatchObject({
+      x: 0,
+      y: 0,
+      width: 1280,
+      height: 720,
+      locked: true,
+      variant: 'solid',
+    });
+    const unknownDisplay = buildAutoMaskShape({
+      id: 'shp_auto1',
+      display: null,
+      controlRectPhysical: null,
+      storedWidth: 1280,
+      storedHeight: 720,
+    });
     expect(unknownDisplay.shape).toMatchObject({ width: 1280, height: 720, locked: true });
     const outside = buildAutoMaskShape({
       id: 'shp_auto1',
@@ -308,7 +372,18 @@ describe('富文本、标注与步骤 schema', () => {
     const bad = annotationJsonSchema.safeParse({
       schemaVersion: 1,
       image: { width: 100, height: 100 },
-      shapes: [{ id: 'shp_rect1', type: 'rect', x: 80, y: 80, width: 30, height: 30, stroke: '#000000', strokeWidth: 2 }],
+      shapes: [
+        {
+          id: 'shp_rect1',
+          type: 'rect',
+          x: 80,
+          y: 80,
+          width: 30,
+          height: 30,
+          stroke: '#000000',
+          strokeWidth: 2,
+        },
+      ],
       comments: [],
     });
     expect(bad.success).toBe(false);
@@ -317,13 +392,36 @@ describe('富文本、标注与步骤 schema', () => {
       image: { width: 100, height: 100 },
       shapes: [
         { id: 'shp_text1', type: 'text', x: 4, y: 4, text: '提示', color: '#000000', fontSize: 14 },
-        { id: 'shp_mask1', type: 'mosaic', variant: 'pixelated', x: 10, y: 10, width: 30, height: 30, blockSize: 16 },
+        {
+          id: 'shp_mask1',
+          type: 'mosaic',
+          variant: 'pixelated',
+          x: 10,
+          y: 10,
+          width: 30,
+          height: 30,
+          blockSize: 16,
+        },
         { id: 'shp_arrow1', type: 'arrow', points: [0, 0, 40, 40], stroke: '#000000', strokeWidth: 2 },
-        { id: 'shp_rect1', type: 'rect', x: 5, y: 5, width: 20, height: 20, stroke: '#000000', strokeWidth: 2 },
+        {
+          id: 'shp_rect1',
+          type: 'rect',
+          x: 5,
+          y: 5,
+          width: 20,
+          height: 20,
+          stroke: '#000000',
+          strokeWidth: 2,
+        },
       ],
       comments: [],
     });
-    expect(sortShapesForDraw(good.shapes).map((shape) => shape.type)).toEqual(['mosaic', 'rect', 'arrow', 'text']);
+    expect(sortShapesForDraw(good.shapes).map((shape) => shape.type)).toEqual([
+      'mosaic',
+      'rect',
+      'arrow',
+      'text',
+    ]);
     expect(countEffectiveMasks(good)).toBe(1);
   });
 
@@ -343,7 +441,13 @@ describe('富文本、标注与步骤 schema', () => {
       createdAt: 1,
       updatedAt: 1,
     });
-    expect(step).toMatchObject({ workflowState: 'ai_draft', aiState: 'none', textSource: 'template', sensitiveReview: 'unchecked', revision: 1 });
+    expect(step).toMatchObject({
+      workflowState: 'ai_draft',
+      aiState: 'none',
+      textSource: 'template',
+      sensitiveReview: 'unchecked',
+      revision: 1,
+    });
     expect(stepSchema.safeParse({ ...step, screenshotPath: 'tutorials/x.png' }).success).toBe(false);
   });
 });

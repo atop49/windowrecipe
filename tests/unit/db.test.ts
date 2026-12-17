@@ -75,14 +75,26 @@ describe('数据库迁移与连接', () => {
     const db = openMemory();
     expect(db.pragma('user_version', { simple: true })).toBe(1);
     expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
-    const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all() as { name: string }[]).map(
-      (row) => row.name,
-    );
+    const tables = (
+      db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all() as {
+        name: string;
+      }[]
+    ).map((row) => row.name);
     expect(tables).toEqual(
-      ['ai_runs', 'export_jobs', 'recording_sessions', 'settings', 'step_revisions', 'steps', 'tutorials'].sort(),
+      [
+        'ai_runs',
+        'export_jobs',
+        'recording_sessions',
+        'settings',
+        'step_revisions',
+        'steps',
+        'tutorials',
+      ].sort(),
     );
     const indexes = (
-      db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[]
+      db.prepare("SELECT name FROM sqlite_master WHERE type='index' AND name NOT LIKE 'sqlite_%'").all() as {
+        name: string;
+      }[]
     ).map((row) => row.name);
     expect(indexes).toHaveLength(8);
     expect(indexes).toContain('ux_revisions_step_rev');
@@ -154,7 +166,11 @@ describe('教程、步骤与会话仓储', () => {
     expect(tutorials.list('library', 'draft').map((item) => item.id)).toContain(t1.id);
     expect(tutorials.list('library', 'exported')).toHaveLength(0);
 
-    db.prepare('UPDATE tutorials SET last_export_at = ?, updated_at = ? WHERE id = ?').run(NOW + 10, NOW + 10, t1.id);
+    db.prepare('UPDATE tutorials SET last_export_at = ?, updated_at = ? WHERE id = ?').run(
+      NOW + 10,
+      NOW + 10,
+      t1.id,
+    );
     expect(tutorials.list('library', 'exported').map((item) => item.id)).toEqual([t1.id]);
     expect(tutorials.list('library', 'draft').map((item) => item.id)).not.toContain(t1.id);
     expect(tutorials.list('library', 'draft').map((item) => item.id)).toContain('tut_ssssssssssss');
@@ -192,8 +208,16 @@ describe('教程、步骤与会话仓储', () => {
 
     expect(tutorials.purge(t1.id)).toBe(true);
     expect(tutorials.get(t1.id)).toBeNull();
-    expect((db.prepare('SELECT COUNT(*) AS c FROM steps WHERE tutorial_id = ?').get(t1.id) as { c: number }).c).toBe(0);
-    expect((db.prepare('SELECT COUNT(*) AS c FROM recording_sessions WHERE tutorial_id = ?').get(t1.id) as { c: number }).c).toBe(0);
+    expect(
+      (db.prepare('SELECT COUNT(*) AS c FROM steps WHERE tutorial_id = ?').get(t1.id) as { c: number }).c,
+    ).toBe(0);
+    expect(
+      (
+        db.prepare('SELECT COUNT(*) AS c FROM recording_sessions WHERE tutorial_id = ?').get(t1.id) as {
+          c: number;
+        }
+      ).c,
+    ).toBe(0);
     expect((db.prepare('SELECT COUNT(*) AS c FROM step_revisions').get() as { c: number }).c).toBe(0);
     expect((db.prepare('SELECT COUNT(*) AS c FROM ai_runs').get() as { c: number }).c).toBe(0);
     expect((db.prepare('SELECT COUNT(*) AS c FROM export_jobs').get() as { c: number }).c).toBe(0);
@@ -206,7 +230,13 @@ describe('教程、步骤与会话仓储', () => {
     const sessions = new SessionRepository(db);
     const t1 = tutorial();
     tutorials.insert(t1);
-    sessions.insert({ id: 'ses_rec0000000001', tutorialId: t1.id, status: 'recording', startedAt: NOW, meta: { hotkey: 'Ctrl+Alt+R' } });
+    sessions.insert({
+      id: 'ses_rec0000000001',
+      tutorialId: t1.id,
+      status: 'recording',
+      startedAt: NOW,
+      meta: { hotkey: 'Ctrl+Alt+R' },
+    });
     const s0 = step(t1.id, 0, { sessionId: 'ses_rec0000000001' });
     steps.insertMany([s0]);
     sessions.finish({
@@ -246,7 +276,14 @@ describe('示例数据服务', () => {
     const tutorials = new TutorialRepository(opened.db);
     const steps = new StepRepository(opened.db);
     const sessions = new SessionRepository(opened.db);
-    const samples = new SampleService(opened.db, paths, resolve(process.cwd(), 'resources', 'samples'), tutorials, steps, sessions);
+    const samples = new SampleService(
+      opened.db,
+      paths,
+      resolve(process.cwd(), 'resources', 'samples'),
+      tutorials,
+      steps,
+      sessions,
+    );
 
     expect(samples.list().map((item) => item.key)).toEqual(['python-env', 'excel-rename']);
     expect(samples.list().every((item) => !item.loadedUnmodified)).toBe(true);
@@ -302,7 +339,9 @@ describe('示例数据服务', () => {
     expect(copy2.tutorialIds[0]).not.toBe(pyId);
     expect(tutorials.get(pyId)?.title).toBe('我修改过的示例');
     expect(tutorials.get(copy2.tutorialIds[0]!)?.title).toBe('配置 Python 开发环境');
-    expect((opened.db.prepare("SELECT COUNT(*) AS c FROM tutorials WHERE is_sample = 1").get() as { c: number }).c).toBe(3);
+    expect(
+      (opened.db.prepare('SELECT COUNT(*) AS c FROM tutorials WHERE is_sample = 1').get() as { c: number }).c,
+    ).toBe(3);
 
     // 软删除的示例副本不参与复用。
     const excelC = samples.load('excel-rename');

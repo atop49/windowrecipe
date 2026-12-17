@@ -4,7 +4,7 @@
 - 测试日期：2026-12-17
 - 被测版本：1.0.0（迭代一）
 - 环境：Windows 11 x64 开发机；系统显示缩放 150%；Node 24.22.1；Electron 43.10.0；Microsoft Word（仅用于方案文档导出，不参与应用测试）
-- 结论摘要：**自动化验证通过，安装包构建/安装/卸载与打包副本冒烟通过，本地 Git 仓库与迭代一标签已建立；人工现场彩排、性能基准、干净环境与后续迭代的 Git 历史未完成，不能视为最终验收。**
+- 结论摘要：**自动化验证通过（单测 46 项、E2E 37 项断言、现场彩排 38/38 断言）；安装包构建/安装/卸载与打包副本冒烟通过；性能基准达标（点击→落盘 P95 414.03 ms、钩子回调 P99 ≤ 0.28 ms）；已安装副本在默认用户数据目录、全新应用状态下复跑彩排 38/38；本地 Git 仓库与迭代一标签已建立。尚未完成的是需要本人或外部条件的项：5 分钟人工口述彩排（执行单与口播稿已备）、公开 Git 远端、干净 Windows 账户/虚拟机或第二台机器复验，以及迭代二/三后续历史；不能视为最终验收。**
 
 ## 1. 最终验证任务
 
@@ -57,7 +57,7 @@
 | 已安装副本冒烟 | 启动已安装 `WindowRecipe.exe --remote-debugging-port=9566` 后执行同一 CDP 冒烟 | 通过（`PACKAGED SMOKE PASSED`） |
 | 卸载 | `Uninstall WindowRecipe.exe /S` | 退出码 0；安装目录已移除 |
 
-注：Playwright `_electron.launch({ executablePath })` 直接启动打包 exe 在本机不稳定（主进程出现但无 renderer），改走 CDP 远程调试端口验证。此方式需要在启动时附带 `--remote-debugging-port`，正常双击启动不启用。未签名的安装包首次运行可能触发 SmartScreen 提示。**验证是在开发机上完成，不是干净虚拟机/第二台机器。**
+注：Playwright `_electron.launch({ executablePath })` 直接启动打包 exe 在本机不稳定（主进程出现但无 renderer），改走 CDP 远程调试端口验证。此方式需要在启动时附带 `--remote-debugging-port`，正常双击启动不启用。未签名的安装包首次运行可能触发 SmartScreen 提示。**验证是在开发机上完成，不是干净虚拟机/第二台机器。** 收尾补测（见第 10 节）另做了“干净应用状态”的安装版验收：备份并移除 `%APPDATA%\windowrecipe` 后重新静默安装，在默认用户数据目录下用全新首次启动状态复跑彩排 38/38；它仍不是全新 Windows 用户或虚拟机。
 
 ## 5. 手工 / 半自动走查记录
 
@@ -67,24 +67,48 @@
 | 全局热键开始/停止（`keybd_event` 合成） | 通过；主窗隐藏、悬浮条出现、自动打开草稿 |
 | 真实系统输入（自建 Electron 测试窗口、`hello world`） | 通过；生成点击+输入合并步骤与截图；测试教程已清理 |
 | 悬浮条“+ 补一步” | 通过；生成手动步骤并附截图 |
+| 现场彩排（真实合成热键 + 真实鼠标/键盘 + 隔离靶机，`tests/rehearsal/m1.mjs`） | 通过：38/38 断言，总用时约 29.7 s；结果与截图在 `docs/evidence/iter-1/rehearsal/`。不含口述，不能替代 5 分钟本人彩排 |
+| 已安装副本 + 默认用户数据目录的干净应用状态彩排 | 通过：38/38 断言，约 28.5 s；结果与截图在 `docs/evidence/iter-1/clean-install/` |
 | Windows 记事本 UIA 输入读取（早期） | **未通过**：现代记事本未暴露可编辑控件值，输入摘要为空；随后增加 TextPattern 读取、源码回退并重编译，**未在该场景复验成功** |
 | 密码框自动遮挡（真实界面） | **未验证**（仅规则单测） |
-| 暂停/继续、快捷键冲突提示 UI、热键失效恢复 | 单测通过；**未完成**完整人工端到端走查 |
+| 暂停/继续 | 彩排 38/38 中经合成热键走通（暂停期间真实点击被忽略，继续后可正常捕获） |
+| 快捷键冲突提示 UI、热键失效恢复 | 仅单测；**未完成**完整人工端到端走查 |
 | 多显示器 / 不同缩放 | **未验证**（仅单屏 150% 间接覆盖） |
 | 崩溃/断电恢复、占位图人工替换 | 规则单测通过；**未演练** |
 
-## 6. 性能测试
+## 6. 性能测试（收尾补测，2026-12-17）
 
-迭代一**未执行**正式性能测量。方案中的指标（点击→截图落盘 P95 ≤ 500 ms、钩子回调 P99 ≤ 20 ms、录制时 CPU/内存预算等）是目标，不是已测得结果。截图超时由 3 s 调整为 6 s 并重试一次，仅代表开发机观察，不能替代基准测试。
+**结论：两项核心指标达标。数据只代表本开发机与迭代一功能范围，不是任意机器/负载下的保证值。**
+
+| 指标 | 目标 | 实测 | 口径 | 结论 |
+| --- | --- | --- | --- | --- |
+| 点击 → 截图落盘 | P95 ≤ 500 ms | **P95 414.03 ms**；P50 409.32 ms；均值 409.25 ms；最小 395.53 ms；最大 421.38 ms；n=40 | 真实系统左键注入时刻（UTC 纪元毫秒）→ 该步骤 PNG 文件 mtime；间隔 900 ms 避免被合并；前 2 次预热单列（420.25 / 409.91 ms），不计入 P95 | 通过 |
+| 钩子回调内耗时 | P99 ≤ 20 ms | 键盘 **P99 0.03 ms**（n=2000）；左键 P99 0.28 ms（n=42） | 适配器回调内 `performance.now()` 计时；仅在 `WR_PERF_LOG` 开启时采样，生产默认路径不装计时 | 通过 |
+| 钩子送达延迟（参考） | — | 键盘 P99 1 ms；左键 P99 2.59 ms | 注入线程时间戳 → 回调时间戳；本机同进程时钟，分辨率约 1 ms | 参考 |
+| 录制中整机 CPU | 迭代一未设硬上限 | 原始均值 11% ÷ 32 逻辑核 ≈ **0.3% 整机**（3 次采样） | `Win32_PerfFormattedData` 的 `WindowRecipe*` 原始百分比 ÷ 逻辑核数；现场彩排（win-unpacked） | 记录 |
+| 录制中内存 | 迭代一未设硬上限 | 均值 **588.4 MB**（win-unpacked 彩排）；**583.4 MB**（安装版干净彩排） | 按可执行文件路径前缀汇总的 `WorkingSetSize`，3 次采样；空闲时约 0.68–0.70 GB，未做长时浸泡 | 记录 |
+| 热键响应（合成键按下 → 状态变更） | 参考 | win-unpacked：开始 50 / 暂停 18 / 继续 39 / 停止 41 ms；安装版：48 / 27 / 22 / 55 ms | `keybd_event` 发出时刻到 CDP 轮询看到状态变更的上界，含轮询间隔，非驱动级精度 | 记录 |
+
+**方法**：`npm run perf`（`tests/perf/run-perf.mjs` + `InputInjector.cs`，基于真实 electron-vite 构建 + 隔离靶机 + 真实系统输入）执行基准；原始结果与样本在 `docs/evidence/iter-1/perf/`（`perf-result.json`、`clicks-timeline.txt`、`keys-timeline.txt`、`perf-samples.json`），脚本在 `tests/perf/`。环境：Windows 11（NT 10.0.26300，x64）、Intel Core i9-14900HX、约 16 GB 内存、32 逻辑核、单屏 2560×1600 @150%、Electron 43.10.0、Node 24.22.1、应用版本 1.0.0（开发构建，`isPackaged: false`）。
+
+**优化过程（决策记录）**：
+
+1. 初版截图用 Electron `desktopCapturer.getSources`（2561×1601 原始分辨率，`thumbnailSize` 4096）：同一脚本测得点击→落盘 **P95 875.67 ms**、P50 867.62 ms，不达标；`_work/measure-capture.js` 分段微基准显示 `getSources` 约 380–434 ms、`thumbnail.toPNG()` 约 170 ms、写盘约 1 ms，单是管线本身已约 556 ms，叠加 300 ms 稳定等待后无法满足 500 ms。
+2. 改为在既有 C# `UiaHelper` 中新增 `capture` 命令：GDI `CopyFromScreen` 截取物理像素 → `Bitmap.Save` 编码 PNG 写入 `.tmp` 后原子改名，返回真实尺寸；主进程 `UiaClient` 通过同一个命名管道串行调用，`WindowsAdapter` 在原生路径可用时优先使用，`controller.takeScreenshot` 保留原 `capture` 缓冲路径作为测试/回退。`_work/CaptureBench.cs` 微基准：整屏取像约 26–40 ms、PNG 编码约 60 ms，合计约 87–100 ms。
+3. 完整性保护未变：保留 300 ms 稳定等待、单次 6 s 超时、失败重试 1 次（间隔 200 ms）、仍失败则占位并继续；截图仍不包含悬浮条/主窗（主窗隐藏、悬浮条 `setContentProtection(true)`）。
+4. 结果：P95 从 875.67 ms 降到 **414.03 ms**（约 −52.7%），达标；P99 为 418.63 ms。UiaHelper 协议、`captureToFile` 接口与测试在 `src/main/recording/`、`tests/unit/recording.test.ts`（单测由 44 项增至 46 项），助手重建需 `npm run build:uia`。
+
+**限制**：仅 40 个计入点击样本、一次短录制（约 42 步）与 3 次资源采样；未覆盖多显示器/不同缩放、长时间录制、内存泄漏浸泡、低端机；录制中 Electron 多进程内存约 0.58–0.70 GB，仅如实记录；性能脚本以 `build` 后的应用为对象（非安装版可执行文件），原生截图路径与安装版相同。
 
 ## 7. 未测与遗留缺陷清单
 
-1. 本地 Git 仓库与迭代一标签 `iter-1-recording` 已建立（首次提交 `b555b8e`，本地 `git` 位于 `C:\Users\王骐\AppData\Local\Programs\Git\cmd\git.exe`）；尚无公开远端，迭代二/三的提交与标签未建立，“至少 3 次迭代的提交历史”要求尚未完全满足。
+1. 本地 Git 仓库与迭代一标签 `iter-1-recording` 已建立（首次提交 `b555b8e`，本地 `git` 位于 `C:\Users\王骐\AppData\Local\Programs\Git\cmd\git.exe`）；尚无公开远端（`atop49/windowrecipe` 在 GitHub 上不存在，本机没有 `gh` 与可用 token，创建仓库需要用户授权或手动操作），迭代二/三的提交与标签未建立，“至少 3 次迭代的提交历史”要求尚未完全满足。
 2. 现代记事本 / WinUI Document 输入读取未复验；建议加测试用例并实测。
-3. 未在干净测试账户、虚拟机或第二台机器上做安装/录制/卸载验收。
-4. 性能基准、长录制稳定性、多显示器/不同缩放、真实密码框遮挡、暂停继续与热键冲突 UI 走查未完成。
+3. 未在**全新 Windows 测试账户、虚拟机或第二台机器**上做安装/录制/卸载验收；本机“干净应用状态”的安装版验收已完成（见第 10 节），但不能替代前者。
+4. 性能基准已完成且达标（见第 6 节）；长录制稳定性（>2 分钟/久录浸泡）、多显示器/不同缩放、真实密码框遮挡、快捷键冲突提示 UI 端到端、崩溃/断电恢复仍未完成。
 5. 安装包未签名；无法自动更新。
 6. 迭代一功能边界：编辑器只读预览、无标注/富文本编辑、无 AI 初稿、无导出/预检、无 M2 能力——按计划属后续迭代，但在最终作品说明文档的“完成度对照表”中必须如实标为“未开始”。
+7. 5 分钟本人出镜/口述的 M1 彩排未由 AI 完成：执行单与口播稿在 `docs/evidence/iter-1/rehearsal/5min-rehearsal-script.md`，自动化现场彩排与安装版彩排各 38/38 已通过；仍需作者本人按执行单走一遍并填写记录表。
 
 ## 8. 测试事故与改进
 
@@ -101,3 +125,31 @@ npm run package
 ```
 
 构建/打包前请清理或忽略 `_work/`：它是本轮开发与验证时使用的临时目录（日志、测试靶机、旧脚本），不参与源码交付。README 中列出了从安装包直接体验的步骤。
+
+## 10. 收尾补测记录（2026-12-17 15:20–16:10）
+
+### 10.1 性能基准与优化
+
+- 新增 `src/main/recording/perf.ts`（仅在 `WR_PERF_LOG` 开启时记录钩子回调内耗时与样本，退出时写入文件；生产默认不启用）、`tests/perf/run-perf.mjs`、`tests/perf/InputInjector.cs`；`package.json` 增加 `npm run perf`。
+- 在 `resources/UiaHelper.cs` 增加 `capture` 命令（GDI 截屏 + PNG 编码原子落盘），`UiaClient`、`SystemAdapter.captureToFile`、`WindowsAdapter`、`controller.takeScreenshot` 接入并保留原 `desktopCapturer` 缓冲回退；`scripts/build-uia-helper.ps1` 增加 `System.Drawing.dll` 引用并重建助手。
+- 开发机结果：点击→落盘 P95 **414.03 ms**（n=40，2 次预热不计；P50 409.32 ms、P99 418.63 ms），旧 desktopCapturer 路径 P95 875.67 ms；键盘/左键回调内耗时 P99 分别为 0.03 / 0.28 ms（目标 ≤20 ms）。原始数据在 `tests/perf-artifacts/` 与 `docs/evidence/iter-1/perf/`。数据口径、优化过程与限制见第 6 节。
+- 单测更新：`tests/unit/recording.test.ts` 增加原生截图路径/失败回退用例，共 **46 项通过**；`npm run verify` 通过（typecheck、lint、46 项单测、构建与 UIA 编译）。
+- 重新执行 `npm run test:e2e`：**37 项断言通过**；重新打包成功（setup 126.6 MB，2026-12-17 15:44:21 生成；当前 SHA-256 `C74681D75D5C5DB501D2CED5760A07A43F48C5E67804DA62D7AA75BC912ADFE5`）。
+
+### 10.2 现场彩排（自动化操作，无口述）
+
+- 新增 `tests/rehearsal/m1.mjs`（`npm run test:rehearsal`）：拉起 `release/win-unpacked/WindowRecipe.exe`（独立 `WR_USER_DATA_DIR`）、隔离输入靶机，用真实合成全局热键与系统键鼠输入走完：空库→加载示例→热键开始（主窗隐藏、HUD 显示）→同区域 3 连点合并为 1 步→点击输入 `hello world`（输入段 ASCII 兜底并附着到点击步骤）→暂停期间点击被忽略→继续→补一步→热键停止后自动进入编辑器（3 步均有真实截图）→返回教程库等待 2 秒不被自动拉回→回收站移入/恢复/再次移入/输入“彻底删除”后彻底清除。
+- 结果：**38/38 断言通过**，总用时 29,789 ms；热键响应 50 / 18 / 39 / 41 ms；录制中内存均值 588.4 MB、CPU 折算整机 0.3%；空闲 683.8 MB。证据：`docs/evidence/iter-1/rehearsal/`（`rehearsal-result.json` 与 `00`–`09` 截图）。已知小问题（不阻断）：生成的步骤纯文本仍为“点击「目标」区域”，输入文字只进入标题，留待迭代二编辑器/AI 文案阶段优化。
+
+### 10.3 干净应用状态下的安装验收
+
+- 先备份并将开发期 `%APPDATA%\windowrecipe` 移出（备份位于 `_work/userdata-dev-backup-20261217/`，56 个文件、11,602,977 字节），使应用回到无任何教程/设置的全新首次启动状态。
+- 以当前用户静默运行 `release/WindowRecipe-1.0.0-x64-setup.exe /S`：退出码 0；按用户安装到 `C:\Users\王骐\AppData\Local\Programs\WindowRecipe`（per-user，HKCU 卸载项 `WindowRecipe 1.0.0`）；主程序版本 `1.0.0.0`；`resources/UiaHelper.exe` 与仓库构建产物 SHA-256 一致；桌面与开始菜单快捷方式已创建。
+- 以安装版 `WindowRecipe.exe` 启动，**不设置 `WR_USER_DATA_DIR`**，使用默认 `%APPDATA%\windowrecipe`（结果中 `dataDirMode=app-default`，页面 URL 指向安装目录内 `resources/app.asar`），执行同一彩排：**38/38 断言通过**，总用时 28,516 ms；热键 48 / 27 / 22 / 55 ms；录制中内存均值 583.4 MB、CPU 约 0.3% 整机、空闲 702.7 MB。证据：`docs/evidence/iter-1/clean-install/`。
+- 彩排结束后脚本清除了该默认数据目录（再次启动仍为首次启动状态）。应用目前保持安装状态，方便直接双击体验；如需还原开发数据，可将上述备份复制回 `%APPDATA%\windowrecipe`。
+- **边界**：这是本机上“卸载干净/首次启动状态 + 安装版 + 默认数据目录 + 不依赖源码目录”的验收，不是全新 Windows 用户、Windows Sandbox 或第二台机器验收（本机为 Windows 11 家庭版、当前用户非管理员，无法启用 Windows Sandbox）；静默安装没有弹窗，未人工目视确认 SmartScreen 提示文案。
+
+### 10.4 5 分钟人工彩排
+
+- 已准备 `docs/evidence/iter-1/rehearsal/5min-rehearsal-script.md`：含前检查、0:00–5:00 十段动作/预期/口播稿、彩排后本人签名记录表；它把上述 38/38 主链路放进 5 分钟节奏并补齐讲解与边界说明。
+- **状态：待作者本人完成**。AI 不能替代本人出镜口述与签字确认；完成并填写记录表后，才可将此项记为“人工彩排完成”。在此之前，迭代一可视为“功能与自动化验证通过、人工口述彩排待本人执行”。

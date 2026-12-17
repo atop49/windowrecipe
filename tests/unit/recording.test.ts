@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { openDatabase, type Db } from '../../src/main/db/connection';
 import { SessionRepository, type RecordingSessionRow } from '../../src/main/db/sessionRepository';
 import { StepRepository } from '../../src/main/db/stepRepository';
@@ -87,17 +87,19 @@ class FakeAdapter implements SystemAdapter {
   displays: DisplaySnapshot[] = [DISPLAY];
   window: HelperWindow | null = WINDOW_A;
   focusedElement: HelperElement | null = null;
-  pointElement: (x: number, y: number) => { window: HelperWindow | null; element: HelperElement | null } = () => ({
-    window: this.window,
-    element: element(),
-  });
+  pointElement: (x: number, y: number) => { window: HelperWindow | null; element: HelperElement | null } =
+    () => ({
+      window: this.window,
+      element: element(),
+    });
   failStart = false;
   failStop = false;
-  captureImpl: (display: DisplaySnapshot) => Promise<{ png: Buffer; width: number; height: number }> = async () => ({
-    png: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    width: 1280,
-    height: 720,
-  });
+  captureImpl: (display: DisplaySnapshot) => Promise<{ png: Buffer; width: number; height: number }> =
+    async () => ({
+      png: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+      width: 1280,
+      height: 720,
+    });
   startCalls = 0;
   stopCalls = 0;
   captureCalls = 0;
@@ -124,6 +126,24 @@ class FakeAdapter implements SystemAdapter {
   async capture(display: DisplaySnapshot): Promise<{ png: Buffer; width: number; height: number }> {
     this.captureCalls += 1;
     return this.captureImpl(display);
+  }
+}
+
+/** 带原生截图快路径的测试替身：模拟 WindowsAdapter.captureToFile 直接写文件。 */
+class NativeCaptureAdapter extends FakeAdapter {
+  nativeCalls = 0;
+  captureToFileImpl: (
+    display: DisplaySnapshot,
+    absPath: string,
+  ) => Promise<{ width: number; height: number }> = async (_display, absPath) => {
+    mkdirSync(dirname(absPath), { recursive: true });
+    writeFileSync(absPath, Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    return { width: 1600, height: 900 };
+  };
+
+  async captureToFile(display: DisplaySnapshot, absPath: string): Promise<{ width: number; height: number }> {
+    this.nativeCalls += 1;
+    return this.captureToFileImpl(display, absPath);
   }
 }
 
@@ -193,7 +213,12 @@ function click(h: Harness, x: number, y: number): void {
 function key(
   h: Harness,
   keycode: number,
-  modifiers: Partial<Pick<{ ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean }, 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>> = {},
+  modifiers: Partial<
+    Pick<
+      { ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey: boolean },
+      'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'
+    >
+  > = {},
 ): void {
   h.controller.handleKeyDown({
     ts: Date.now(),
@@ -356,6 +381,54 @@ describe('录制控制器：点击合并与截图', () => {
     expect(steps[0]!.context.screenshotError).toBeUndefined();
   });
 
+  it('原生截图快路径直接写文件，不调用 desktopCapturer，PNG 尺寸写入标注', async () => {
+    const adapter = new NativeCaptureAdapter();
+    const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
+    let receivedPath = '';
+    adapter.captureToFileImpl = async (_display, absPath) => {
+      receivedPath = absPath;
+      mkdirSync(dirname(absPath), { recursive: true });
+      writeFileSync(absPath, png);
+      return { width: 1600, height: 900 };
+    };
+    const h = makeHarness(adapter);
+    await start(h);
+    click(h, 620, 310);
+    await tick(305);
+
+    const steps = stepsOf(h);
+    expect(steps).toHaveLength(1);
+    const step = steps[0]!;
+    expect(adapter.nativeCalls).toBe(1);
+    expect(adapter.captureCalls).toBe(0);
+    expect(step.screenshotPath).not.toBeNull();
+    expect(receivedPath).toBe(join(h.paths.assetsDir, step.screenshotPath!));
+    expect(readFileSync(receivedPath).equals(png)).toBe(true);
+    expect(step.imageWidth).toBe(1600);
+    expect(step.imageHeight).toBe(900);
+    expect(step.annotation.image).toEqual({ width: 1600, height: 900 });
+    expect(step.context.screenshotError).toBeUndefined();
+  });
+
+  it('原生截图连续两次失败时保留占位步骤，不落半成品文件', async () => {
+    const adapter = new NativeCaptureAdapter();
+    adapter.captureToFileImpl = async () => {
+      throw new Error('原生 GDI 失败（模拟）');
+    };
+    const h = makeHarness(adapter);
+    await start(h);
+    click(h, 620, 310);
+    await tick(300 + 200 + 20);
+
+    expect(adapter.nativeCalls).toBe(2);
+    expect(adapter.captureCalls).toBe(0);
+    const step = stepsOf(h)[0]!;
+    expect(step.screenshotPath).toBeNull();
+    expect(step.workflowState).toBe('ai_draft');
+    expect(step.context.screenshotError).toContain('原生 GDI 失败');
+    expect(h.controller.getState().warning).toContain('截图失败');
+  });
+
   it('钩子启动失败时仍进入录制并降级为手动补步模式', async () => {
     const h = makeHarness();
     h.adapter.failStart = true;
@@ -383,7 +456,9 @@ describe('录制控制器：点击合并与截图', () => {
     await start(h);
     const state = await h.controller.stop();
     expect(state.status).toBe('idle');
-    const session = h.db.prepare('SELECT * FROM recording_sessions').get() as RecordingSessionRow & { meta_json: string };
+    const session = h.db.prepare('SELECT * FROM recording_sessions').get() as RecordingSessionRow & {
+      meta_json: string;
+    };
     expect(session.status).toBe('stopped');
     expect(session.meta_json).toContain('stopWarning');
   });
@@ -483,7 +558,45 @@ describe('录制控制器：密码与敏感输入', () => {
   });
 
   function keycodeOf(ch: string): number {
-    const map: Record<string, number> = { a: 30, b: 48, c: 46, d: 32, e: 18, f: 33, g: 34, h: 35, i: 23, j: 36, k: 37, l: 38, m: 50, n: 49, o: 24, p: 25, q: 16, r: 19, s: 31, t: 20, u: 22, v: 47, w: 17, x: 45, y: 21, z: 44, '1': 2, '2': 3, '3': 4, '4': 5, '5': 6, '6': 7, '7': 8, '8': 9, '9': 10, '0': 11, '!': 2 };
+    const map: Record<string, number> = {
+      a: 30,
+      b: 48,
+      c: 46,
+      d: 32,
+      e: 18,
+      f: 33,
+      g: 34,
+      h: 35,
+      i: 23,
+      j: 36,
+      k: 37,
+      l: 38,
+      m: 50,
+      n: 49,
+      o: 24,
+      p: 25,
+      q: 16,
+      r: 19,
+      s: 31,
+      t: 20,
+      u: 22,
+      v: 47,
+      w: 17,
+      x: 45,
+      y: 21,
+      z: 44,
+      '1': 2,
+      '2': 3,
+      '3': 4,
+      '4': 5,
+      '5': 6,
+      '6': 7,
+      '7': 8,
+      '8': 9,
+      '9': 10,
+      '0': 11,
+      '!': 2,
+    };
     return map[ch.toLowerCase()] ?? 0;
   }
 });
@@ -612,7 +725,11 @@ describe('录制控制器：输入附着与快捷键/窗口切换', () => {
     await tick(350);
     const box = textBox('');
     h.adapter.focusedElement = box;
-    for (const [ch, code] of [['a', 30], ['b', 48], ['c', 46]] as const) {
+    for (const [ch, code] of [
+      ['a', 30],
+      ['b', 48],
+      ['c', 46],
+    ] as const) {
       key(h, code);
       box.value = (box.value ?? '') + ch;
     }
@@ -633,7 +750,14 @@ describe('录制控制器：输入附着与快捷键/窗口切换', () => {
     await tick(300);
     // 第一条事件正在截图；随后灌入超过上限的点击事件。
     for (let i = 0; i < 4096 + 5; i += 1) {
-      h.controller.handleKeyDown({ ts: Date.now(), keycode: 2, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false });
+      h.controller.handleKeyDown({
+        ts: Date.now(),
+        keycode: 2,
+        ctrlKey: false,
+        altKey: false,
+        shiftKey: false,
+        metaKey: false,
+      });
     }
     expect(h.controller.getState().warning).toContain('事件到达过快');
     // 挂起的截图会在两次 6 秒超时后退化为占位，队列随后收尾。

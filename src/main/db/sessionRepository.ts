@@ -16,7 +16,13 @@ export interface RecordingSessionRow {
 export class SessionRepository {
   constructor(private readonly db: Db) {}
 
-  insert(input: { id: string; tutorialId: string; status: RecordingSessionStatus; startedAt: number; meta?: unknown }): void {
+  insert(input: {
+    id: string;
+    tutorialId: string;
+    status: RecordingSessionStatus;
+    startedAt: number;
+    meta?: unknown;
+  }): void {
     this.db
       .prepare(
         `INSERT INTO recording_sessions (id, tutorial_id, status, started_at, ended_at, duration_ms, event_count, meta_json)
@@ -39,10 +45,20 @@ export class SessionRepository {
          SET status = ?, ended_at = ?, duration_ms = ?, event_count = ?, meta_json = ?
          WHERE id = ?`,
       )
-      .run(input.status, input.endedAt, input.durationMs, input.eventCount, JSON.stringify(input.meta ?? {}), input.id);
+      .run(
+        input.status,
+        input.endedAt,
+        input.durationMs,
+        input.eventCount,
+        JSON.stringify(input.meta ?? {}),
+        input.id,
+      );
   }
 
   get(id: string): RecordingSessionRow | null {
-    return (this.db.prepare('SELECT * FROM recording_sessions WHERE id = ?').get(id) as RecordingSessionRow | undefined) ?? null;
+    return (
+      (this.db.prepare('SELECT * FROM recording_sessions WHERE id = ?').get(id) as
+        RecordingSessionRow | undefined) ?? null
+    );
   }
 }

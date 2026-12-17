@@ -55,11 +55,10 @@ async function until(read, predicate, label, timeout = 15000, interval = 200) {
 }
 
 function ps(code) {
-  const result = spawnSync(
-    'powershell.exe',
-    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', code],
-    { encoding: 'utf8', windowsHide: true },
-  );
+  const result = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', code], {
+    encoding: 'utf8',
+    windowsHide: true,
+  });
   if (result.stderr && result.stderr.trim()) console.log('  [ps]', result.stderr.trim().slice(0, 300));
   return result;
 }
@@ -72,8 +71,8 @@ async function findMainWindow(app) {
         if (url.includes('#/hud') || url.includes('#hud') || url === 'about:blank') continue;
         try {
           // HUD 与主窗共用同一个 renderer 入口；URL 在加载瞬间可能还没有 hash，因此以 DOM 为准。
-          const isMain = await p.evaluate(
-            () => Boolean(document.querySelector('aside.sidebar') && document.querySelector('.app-shell')),
+          const isMain = await p.evaluate(() =>
+            Boolean(document.querySelector('aside.sidebar') && document.querySelector('.app-shell')),
           );
           if (isMain) return p;
         } catch {
@@ -104,8 +103,7 @@ async function closeApp(electronApp) {
   }
 }
 
-const bodyText = (page) =>
-  page.evaluate(() => (document.body.innerText || '').replace(/\s+/g, ' ').trim());
+const bodyText = (page) => page.evaluate(() => (document.body.innerText || '').replace(/\s+/g, ' ').trim());
 const cardTitles = (page) =>
   page.evaluate(() => [...document.querySelectorAll('.tcard h3')].map((el) => (el.textContent || '').trim()));
 const stepCount = (page) => page.evaluate(() => document.querySelectorAll('.step-item').length);
@@ -127,7 +125,9 @@ async function clickButton(page, label, scope = null, exact = true) {
       const rootEl = scope ? document.querySelector(scope) : document;
       if (!rootEl) throw new Error(`找不到区域：${scope}`);
       const buttons = [...rootEl.querySelectorAll('button')];
-      const button = buttons.find((b) => (exact ? norm(b.textContent) === label : norm(b.textContent).includes(label)));
+      const button = buttons.find((b) =>
+        exact ? norm(b.textContent) === label : norm(b.textContent).includes(label),
+      );
       if (!button) throw new Error(`找不到按钮：${label}`);
       if (button.disabled) throw new Error(`按钮不可用：${label}`);
       button.click();
@@ -183,7 +183,8 @@ async function setField(page, selector, value) {
     ({ selector, value }) => {
       const el = document.querySelector(selector);
       if (!el) throw new Error(`找不到输入框：${selector}`);
-      const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const proto =
+        el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
       const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
       setter.call(el, value);
       el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -222,14 +223,23 @@ try {
   phase('启动 WindowRecipe（独立数据目录）');
   app = await electron.launch({ executablePath: electronPath, args: [root], cwd: root, env, timeout: 30000 });
   const page = await findMainWindow(app);
-  await until(() => bodyText(page), (text) => text.includes('教程库') && text.includes('还没有教程'), '空库页面', 20000);
+  await until(
+    () => bodyText(page),
+    (text) => text.includes('教程库') && text.includes('还没有教程'),
+    '空库页面',
+    20000,
+  );
   ok((await listLibrary(page)).length === 0, '全新数据目录中教程库为空');
   ok((await bodyText(page)).includes('数据仅保存在本机'), '页面声明数据仅保存在本机');
   await shot(page, '01-library-empty.png');
 
   phase('一键加载示例与列表状态');
   await clickButton(page, '一键加载全部示例');
-  await until(() => listLibrary(page), (items) => items.length === 2, '示例加载完成');
+  await until(
+    () => listLibrary(page),
+    (items) => items.length === 2,
+    '示例加载完成',
+  );
   await until(
     () => cardTitles(page),
     (titles) => titles.includes('配置 Python 开发环境') && titles.includes('批量重命名实验报告'),
@@ -242,28 +252,58 @@ try {
 
   phase('搜索与状态筛选');
   await setField(page, 'input[placeholder="搜索教程标题或摘要"]', 'Python');
-  await until(() => cardTitles(page), (titles) => titles.length === 1 && titles[0].includes('Python'), '搜索命中 1 个教程');
+  await until(
+    () => cardTitles(page),
+    (titles) => titles.length === 1 && titles[0].includes('Python'),
+    '搜索命中 1 个教程',
+  );
   await setField(page, 'input[placeholder="搜索教程标题或摘要"]', '不存在的关键词ZZZ');
-  await until(() => cardTitles(page), (titles) => titles.length === 0, '搜索无结果');
+  await until(
+    () => cardTitles(page),
+    (titles) => titles.length === 0,
+    '搜索无结果',
+  );
   await setField(page, 'input[placeholder="搜索教程标题或摘要"]', '');
-  await until(() => cardTitles(page), (titles) => titles.length === 2, '清空搜索恢复 2 个教程');
+  await until(
+    () => cardTitles(page),
+    (titles) => titles.length === 2,
+    '清空搜索恢复 2 个教程',
+  );
   await clickButton(page, '已导出');
-  await until(() => cardTitles(page), (titles) => titles.length === 0, '已导出筛选为空');
+  await until(
+    () => cardTitles(page),
+    (titles) => titles.length === 0,
+    '已导出筛选为空',
+  );
   await clickButton(page, '全部');
-  await until(() => cardTitles(page), (titles) => titles.length === 2, '切回全部筛选');
+  await until(
+    () => cardTitles(page),
+    (titles) => titles.length === 2,
+    '切回全部筛选',
+  );
   ok(true, '搜索、无结果、清空与筛选切换均正常');
 
   phase('教程预览（迭代一只读预览）');
   await openCard(page, '配置 Python 开发环境');
   const python = (await listLibrary(page)).find((item) => item.title === '配置 Python 开发环境');
   ok(Boolean(python), '取得 Python 示例 id');
-  await until(() => page.url(), (url) => url.includes('#/editor/'), '进入编辑器路由');
-  await until(() => bodyText(page), (t) => t.includes('迭代一预览版'), '编辑器加载');
+  await until(
+    () => page.url(),
+    (url) => url.includes('#/editor/'),
+    '进入编辑器路由',
+  );
+  await until(
+    () => bodyText(page),
+    (t) => t.includes('迭代一预览版'),
+    '编辑器加载',
+  );
   const steps = await stepCount(page);
   ok(steps === 8, 'Python 示例显示 8 个步骤');
   ok((await bodyText(page)).includes('已确认 2'), '教程级已确认计数为 2');
   await page.evaluate(() => {
-    const step = [...document.querySelectorAll('.step-item')].find((el) => (el.textContent || '').includes('激活虚拟环境'));
+    const step = [...document.querySelectorAll('.step-item')].find((el) =>
+      (el.textContent || '').includes('激活虚拟环境'),
+    );
     if (!step) throw new Error('找不到第 3 步');
     step.click();
   });
@@ -301,7 +341,11 @@ try {
   );
   ok(true, '编辑器标题失焦保存');
   await clickNav(page, '教程库');
-  await until(() => cardTitles(page), (titles) => titles.includes('E2E 配置 Python 开发环境') && titles.length === 2, '返回教程库');
+  await until(
+    () => cardTitles(page),
+    (titles) => titles.includes('E2E 配置 Python 开发环境') && titles.length === 2,
+    '返回教程库',
+  );
   await clickCardButton(page, 'E2E 配置 Python 开发环境', '重命名');
   await until(
     () => page.evaluate(() => document.querySelector('[role="dialog"]')?.getAttribute('aria-label') || ''),
@@ -310,7 +354,11 @@ try {
   );
   await setField(page, '[role="dialog"] input', 'E2E 已重命名');
   await clickButton(page, '保存', '[role="dialog"]');
-  await until(() => cardTitles(page), (titles) => titles.includes('E2E 已重命名'), '卡片显示新标题');
+  await until(
+    () => cardTitles(page),
+    (titles) => titles.includes('E2E 已重命名'),
+    '卡片显示新标题',
+  );
   ok(true, '卡片重命名');
 
   await clickCardButton(page, 'E2E 已重命名', '移入回收站');
@@ -320,21 +368,45 @@ try {
     '软删除确认弹窗',
   );
   await clickButton(page, '移入回收站', '[role="dialog"]');
-  await until(() => cardTitles(page), (titles) => titles.length === 1, '软删除后剩 1 个教程');
+  await until(
+    () => cardTitles(page),
+    (titles) => titles.length === 1,
+    '软删除后剩 1 个教程',
+  );
   ok((await bodyText(page)).includes('已移入回收站'), '软删除提示可恢复');
   await clickNav(page, '回收站');
-  await until(() => cardTitles(page), (titles) => titles.includes('E2E 已重命名'), '回收站显示已删除教程');
+  await until(
+    () => cardTitles(page),
+    (titles) => titles.includes('E2E 已重命名'),
+    '回收站显示已删除教程',
+  );
   await clickCardButton(page, 'E2E 已重命名', '恢复');
-  await until(() => cardTitles(page), (titles) => titles.length === 0, '恢复后回收站为空');
+  await until(
+    () => cardTitles(page),
+    (titles) => titles.length === 0,
+    '恢复后回收站为空',
+  );
   await clickNav(page, '教程库');
-  await until(() => cardTitles(page), (titles) => titles.includes('E2E 已重命名') && titles.length === 2, '恢复回教程库');
+  await until(
+    () => cardTitles(page),
+    (titles) => titles.includes('E2E 已重命名') && titles.length === 2,
+    '恢复回教程库',
+  );
   ok(true, '回收站恢复');
 
   await clickCardButton(page, 'E2E 已重命名', '移入回收站');
   await clickButton(page, '移入回收站', '[role="dialog"]');
-  await until(() => cardTitles(page), (titles) => titles.length === 1, '再次软删除');
+  await until(
+    () => cardTitles(page),
+    (titles) => titles.length === 1,
+    '再次软删除',
+  );
   await clickNav(page, '回收站');
-  await until(() => cardTitles(page), (titles) => titles.includes('E2E 已重命名'), '回收站再次显示');
+  await until(
+    () => cardTitles(page),
+    (titles) => titles.includes('E2E 已重命名'),
+    '回收站再次显示',
+  );
   await clickCardButton(page, 'E2E 已重命名', '彻底删除');
   await until(
     () => page.evaluate(() => document.querySelector('[role="dialog"]')?.getAttribute('aria-label') || ''),
@@ -352,18 +424,30 @@ try {
   );
   await setField(page, '[role="dialog"] input', '彻底删除');
   await clickButton(page, '彻底删除', '[role="dialog"]');
-  await until(() => cardTitles(page), (titles) => titles.length === 0, '彻底删除后回收站为空');
+  await until(
+    () => cardTitles(page),
+    (titles) => titles.length === 0,
+    '彻底删除后回收站为空',
+  );
   await clickNav(page, '教程库');
   const afterPurge = await listLibrary(page);
   ok(
     afterPurge.length === 1 && afterPurge[0].title === '批量重命名实验报告',
     '彻底删除后教程库仅剩另一个示例（批量重命名实验报告）',
   );
-  await until(() => cardTitles(page), (titles) => titles.length === 1, '教程库显示 1 个教程');
+  await until(
+    () => cardTitles(page),
+    (titles) => titles.length === 1,
+    '教程库显示 1 个教程',
+  );
 
   phase('快捷键设置与冲突保护');
   await clickNav(page, '快捷键');
-  await until(() => bodyText(page), (t) => t.includes('全局快捷键'), '设置页加载');
+  await until(
+    () => bodyText(page),
+    (t) => t.includes('全局快捷键'),
+    '设置页加载',
+  );
   const hotkeys = await until(
     async () => {
       const r = await callApi(page, 'hotkeys.get');
@@ -394,7 +478,11 @@ try {
     if (!button) throw new Error('找不到快捷键应用按钮');
     button.click();
   });
-  await until(() => bodyText(page), (t) => t.includes('已被「停止录制」使用'), '相同组合被拦截');
+  await until(
+    () => bodyText(page),
+    (t) => t.includes('已被「停止录制」使用'),
+    '相同组合被拦截',
+  );
   const afterConflict = await callApi(page, 'hotkeys.get');
   ok(
     afterConflict.ok &&
@@ -439,7 +527,10 @@ try {
 
   const start = await callApi(page, 'recording.start');
   ok(start.ok && start.value.status === 'recording', '开始录制');
-  ok(start.value.tutorialId === start.value.tutorialId && Boolean(start.value.tutorialId), '录制会话已创建草稿教程');
+  ok(
+    start.value.tutorialId === start.value.tutorialId && Boolean(start.value.tutorialId),
+    '录制会话已创建草稿教程',
+  );
   const recordingId = start.value.tutorialId;
   await sleep(900);
   // 真实系统级点击与键盘输入（SetProcessDPIAware 后坐标与物理像素一致）。
@@ -469,7 +560,10 @@ try {
       const r = await callApi(page, 'tutorials.get', recordingId);
       return r.ok ? r.value : null;
     },
-    (value) => Boolean(value && value.steps.some((step) => step.context && step.context.inputSummary === 'hello world')),
+    (value) =>
+      Boolean(
+        value && value.steps.some((step) => step.context && step.context.inputSummary === 'hello world'),
+      ),
     '录制中生成输入步骤（含补图）',
     15000,
   );
@@ -496,15 +590,17 @@ try {
     (value) =>
       Boolean(
         value &&
-          value.steps.some(
-            (step) => step.context && step.context.inputSummary === 'hello world' && step.screenshotPath,
-          ),
+        value.steps.some(
+          (step) => step.context && step.context.inputSummary === 'hello world' && step.screenshotPath,
+        ),
       ),
     '录制草稿步骤落库',
     12000,
   );
   ok(recorded.tutorial.title.startsWith('录制教程'), '录制草稿自动命名');
-  const inputStep = recorded.steps.find((step) => step.context && step.context.inputSummary === 'hello world');
+  const inputStep = recorded.steps.find(
+    (step) => step.context && step.context.inputSummary === 'hello world',
+  );
   ok(Boolean(inputStep), '输入段摘要为 hello world');
   ok(inputStep.context.inputKind === 'ascii', '输入来源标记为 ascii 兜底');
   ok(
@@ -527,7 +623,11 @@ try {
   );
   const firstStep = recorded.steps[0];
   ok(firstStep.screenshotPath.startsWith('tutorials/'), '截图按相对路径保存在教程资产目录');
-  await until(() => bodyText(page), (t) => t.includes('迭代一预览版'), '录制草稿预览页');
+  await until(
+    () => bodyText(page),
+    (t) => t.includes('迭代一预览版'),
+    '录制草稿预览页',
+  );
   const recordedTitle = await page.locator('input[aria-label="教程标题"]').inputValue();
   ok(recordedTitle.startsWith('录制教程'), '录制草稿预览页显示自动标题');
   await shot(page, '05-recording-editor.png');
@@ -556,7 +656,10 @@ try {
     finishedAt: new Date().toISOString(),
     passed,
     status: 'passed',
-    artifacts: fs.readdirSync(artifacts).filter((f) => f.endsWith('.png')).sort(),
+    artifacts: fs
+      .readdirSync(artifacts)
+      .filter((f) => f.endsWith('.png'))
+      .sort(),
     recorded: evidence.recorded,
   };
   fs.writeFileSync(path.join(artifacts, 'last-run.json'), JSON.stringify(summary, null, 2));
@@ -566,7 +669,11 @@ try {
   try {
     fs.writeFileSync(
       path.join(artifacts, 'last-run.json'),
-      JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), passed, status: 'failed', error: String(error) }, null, 2),
+      JSON.stringify(
+        { startedAt, finishedAt: new Date().toISOString(), passed, status: 'failed', error: String(error) },
+        null,
+        2,
+      ),
     );
   } catch {
     /* ignore */

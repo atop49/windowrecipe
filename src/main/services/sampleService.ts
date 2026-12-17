@@ -79,7 +79,9 @@ export class SampleService {
   }
 
   list(): SampleMeta[] {
-    const existing = this.existingSampleCopies(new Map(this.loadedSamples().map((item) => [item.definition.key, item.definition])));
+    const existing = this.existingSampleCopies(
+      new Map(this.loadedSamples().map((item) => [item.definition.key, item.definition])),
+    );
     return this.loadedSamples().map(({ definition }) => ({
       key: definition.key,
       title: definition.title,
@@ -94,7 +96,9 @@ export class SampleService {
     const samples = this.loadedSamples();
     const loaded = samples.find((item) => item.definition.key === key);
     if (!loaded) throw new Error(`未知示例：${key}`);
-    const existing = this.existingSampleCopies(new Map(samples.map((item) => [item.definition.key, item.definition])));
+    const existing = this.existingSampleCopies(
+      new Map(samples.map((item) => [item.definition.key, item.definition])),
+    );
     const reusable = existing.find((copy) => copy.key === key && copy.unmodified);
     if (reusable) {
       return { tutorialIds: [reusable.id], created: 0, opened: 1 };
@@ -119,7 +123,9 @@ export class SampleService {
     return result;
   }
 
-  private existingSampleCopies(definitions: Map<string, SampleDefinition>): Array<{ id: string; key: string; unmodified: boolean }> {
+  private existingSampleCopies(
+    definitions: Map<string, SampleDefinition>,
+  ): Array<{ id: string; key: string; unmodified: boolean }> {
     const result: Array<{ id: string; key: string; unmodified: boolean }> = [];
     for (const summary of this.tutorials.list('library', 'all')) {
       if (!summary.isSample) continue;
@@ -128,12 +134,21 @@ export class SampleService {
       if (!key) continue;
       const definition = definitions.get(key);
       if (!definition) continue;
-      result.push({ id: summary.id, key, unmodified: this.isUnmodified(summary.title, summary.summary, steps, definition) });
+      result.push({
+        id: summary.id,
+        key,
+        unmodified: this.isUnmodified(summary.title, summary.summary, steps, definition),
+      });
     }
     return result;
   }
 
-  private isUnmodified(tutorialTitle: string, tutorialSummary: string, steps: Step[], definition: SampleDefinition): boolean {
+  private isUnmodified(
+    tutorialTitle: string,
+    tutorialSummary: string,
+    steps: Step[],
+    definition: SampleDefinition,
+  ): boolean {
     if (tutorialTitle !== definition.title || tutorialSummary !== definition.summary) return false;
     if (steps.length !== definition.steps.length) return false;
     for (let index = 0; index < steps.length; index += 1) {

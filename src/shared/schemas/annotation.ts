@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { HEX_COLOR_RE, MAX_ANNOTATION_COMMENTS, MAX_ANNOTATION_SHAPES, MASK_MIN_BLOCK_SIZE } from '../constants';
+import {
+  HEX_COLOR_RE,
+  MAX_ANNOTATION_COMMENTS,
+  MAX_ANNOTATION_SHAPES,
+  MASK_MIN_BLOCK_SIZE,
+} from '../constants';
 
 const finite = z.number().refine(Number.isFinite, '必须是有限数字');
 const positiveDimension = finite.positive();
@@ -100,7 +105,10 @@ export const annotationJsonSchema = z
       }
       shapeIds.add(shape.id);
       if (annotation.image && (shape.type === 'rect' || shape.type === 'mosaic')) {
-        if (shape.x + shape.width > annotation.image.width + 0.5 || shape.y + shape.height > annotation.image.height + 0.5) {
+        if (
+          shape.x + shape.width > annotation.image.width + 0.5 ||
+          shape.y + shape.height > annotation.image.height + 0.5
+        ) {
           ctx.addIssue({ code: 'custom', message: '形状超出图片范围' });
         }
       }
