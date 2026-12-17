@@ -1,0 +1,29 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>WindowRecipe 输入测试目标</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #f7f5ef; font-family: "Microsoft YaHei", sans-serif; }
+  .wrap { padding: 36px 44px; }
+  h1 { font-size: 24px; color: #1d5550; margin: 0 0 6px; }
+  p { color: #667; margin: 0 0 22px; font-size: 14px; }
+  #editor { box-sizing: border-box; width: 100%; height: 250px; border: 2px solid #9fb7ae; border-radius: 10px; padding: 16px 18px; background: #fff; color: #20302c; font-size: 20px; line-height: 1.8; outline: none; }
+  #editor:focus { border-color: #3da38a; box-shadow: 0 0 0 3px rgba(61,163,138,.18); }
+  #status { margin-top: 10px; font-size: 13px; color: #8a8f8c; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>WindowRecipe 输入测试目标</h1>
+    <p>这是由本项目创建的专用测试窗口，用来验证点击取景与键盘输入采集；不会影响已有应用。</p>
+    <div id="editor" contenteditable="true" aria-label="输入测试区" spellcheck="false"></div>
+    <div id="status">contenteditable · 本地测试</div>
+  </div>
+  <script>
+    const editor = document.getElementById('editor');
+    const status = document.getElementById('status');
+    editor.addEventListener('input', () => { status.textContent = 'contenteditable · 输入长度 ' + editor.innerText.trim().length; });
+  </script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+appId: dev.windowrecipe.app
+productName: WindowRecipe
+# 本机没有 Visual Studio 构建工具链。better-sqlite3 与 uiohook-napi 使用随包分发的
+# 预编译二进制（开发运行时已验证可在 Electron 43 下加载），因此跳过 electron-rebuild。
+npmRebuild: false
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+asarUnpack:
+  - "**/*.node"
+extraResources:
+  - from: resources
+    to: .
+    filter:
+      - UiaHelper.exe
+      - icon.png
+      - tray.png
+      - tray@1.5x.png
+      - samples/**
+win:
+  icon: resources/icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: WindowRecipe
+artifactName: WindowRecipe-${version}-${arch}-setup.${ext}

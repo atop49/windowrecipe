@@ -1,0 +1,128 @@
+export interface Migration {
+  version: number;
+  name: string;
+  sql: string;
+}
+
+const MIGRATION_001_SQL = `
+CREATE TABLE tutorials (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  title_source TEXT NOT NULL CHECK (title_source IN ('template', 'ai', 'manual')),
+  summary TEXT NOT NULL DEFAULT '',
+  summary_source TEXT NOT NULL CHECK (summary_source IN ('template', 'ai', 'manual')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  last_export_at INTEGER,
+  deleted_at INTEGER,
+  is_sample INTEGER NOT NULL DEFAULT 0 CHECK (is_sample IN (0, 1))
+);
+
+CREATE TABLE recording_sessions (
+  id TEXT PRIMARY KEY,
+  tutorial_id TEXT NOT NULL REFERENCES tutorials(id) ON DELETE CASCADE,
+  status TEXT NOT NULL CHECK (status IN ('recording', 'paused', 'stopped', 'interrupted', 'discarded')),
+  started_at INTEGER NOT NULL,
+  ended_at INTEGER,
+  duration_ms INTEGER NOT NULL DEFAULT 0,
+  event_count INTEGER NOT NULL DEFAULT 0,
+  meta_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(meta_json))
+);
+
+CREATE TABLE steps (
+  id TEXT PRIMARY KEY,
+  tutorial_id TEXT NOT NULL REFERENCES tutorials(id) ON DELETE CASCADE,
+  session_id TEXT REFERENCES recording_sessions(id) ON DELETE SET NULL,
+  order_index INTEGER NOT NULL CHECK (order_index >= 0),
+  action_type TEXT NOT NULL CHECK (action_type IN ('click', 'input', 'window_switch', 'shortcut', 'manual')),
+  title TEXT NOT NULL,
+  rich_text_json TEXT NOT NULL CHECK (json_valid(rich_text_json)),
+  plain_text TEXT NOT NULL,
+  screenshot_path TEXT,
+  image_width INTEGER,
+  image_height INTEGER,
+  annotation_json TEXT NOT NULL CHECK (json_valid(annotation_json)),
+  workflow_state TEXT NOT NULL CHECK (workflow_state IN ('ai_draft', 'edited', 'confirmed')),
+  ai_state TEXT NOT NULL CHECK (ai_state IN ('none', 'generating', 'applied', 'fallback')),
+  text_source TEXT NOT NULL CHECK (text_source IN ('template', 'ai', 'manual')),
+  sensitive_review TEXT NOT NULL CHECK (sensitive_review IN ('unchecked', 'none', 'masked')),
+  revision INTEGER NOT NULL CHECK (revision >= 1),
+  context_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(context_json)),
+  merged_into_step_id TEXT REFERENCES steps(id) ON DELETE SET NULL,
+  deleted_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK (
+    (screenshot_path IS NULL AND image_width IS NULL AND image_height IS NULL)
+    OR (
+      screenshot_path IS NOT NULL
+      AND image_width IS NOT NULL AND image_width > 0
+      AND image_height IS NOT NULL AND image_height > 0
+    )
+  ),
+  CHECK (merged_into_step_id IS NULL OR merged_into_step_id <> id)
+);
+
+CREATE TABLE step_revisions (
+  id TEXT PRIMARY KEY,
+  step_id TEXT NOT NULL REFERENCES steps(id) ON DELETE CASCADE,
+  revision_no INTEGER NOT NULL CHECK (revision_no >= 1),
+  title TEXT NOT NULL,
+  rich_text_json TEXT NOT NULL CHECK (json_valid(rich_text_json)),
+  plain_text TEXT NOT NULL,
+  ai_state TEXT NOT NULL CHECK (ai_state IN ('none', 'generating', 'applied', 'fallback')),
+  text_source TEXT NOT NULL CHECK (text_source IN ('template', 'ai', 'manual')),
+  reason TEXT NOT NULL CHECK (reason IN ('ai_draft', 'manual_edit', 'regenerate', 'merge', 'split', 'restore')),
+  workflow_state TEXT CHECK (workflow_state IN ('ai_draft', 'edited', 'confirmed')),
+  created_at INTEGER NOT NULL,
+  UNIQUE (step_id, revision_no)
+);
+
+CREATE TABLE ai_runs (
+  id TEXT PRIMARY KEY,
+  tutorial_id TEXT NOT NULL REFERENCES tutorials(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('draft', 'cover')),
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  prompt_version TEXT NOT NULL,
+  requested_steps INTEGER NOT NULL DEFAULT 0,
+  succeeded_steps INTEGER NOT NULL DEFAULT 0,
+  fallback_steps INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed', 'cancelled')),
+  latency_ms INTEGER,
+  error_code TEXT,
+  created_at INTEGER NOT NULL,
+  finished_at INTEGER
+);
+
+CREATE TABLE export_jobs (
+  id TEXT PRIMARY KEY,
+  tutorial_id TEXT NOT NULL REFERENCES tutorials(id) ON DELETE CASCADE,
+  format TEXT NOT NULL CHECK (format IN ('pdf', 'html', 'md')),
+  status TEXT NOT NULL CHECK (status IN ('pending', 'running', 'completed', 'failed')),
+  file_path TEXT,
+  warnings_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(warnings_json)),
+  error_code TEXT,
+  created_at INTEGER NOT NULL,
+  completed_at INTEGER
+);
+
+CREATE TABLE settings (
+  key TEXT PRIMARY KEY,
+  value_json TEXT NOT NULL CHECK (json_valid(value_json)),
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX idx_tutorials_list ON tutorials(deleted_at, updated_at DESC);
+CREATE INDEX idx_sessions_tutorial ON recording_sessions(tutorial_id, started_at DESC);
+CREATE INDEX idx_steps_order ON steps(tutorial_id, deleted_at, merged_into_step_id, order_index);
+CREATE INDEX idx_steps_session ON steps(session_id);
+CREATE INDEX idx_steps_merged ON steps(merged_into_step_id);
+CREATE INDEX ux_revisions_step_rev ON step_revisions(step_id, revision_no);
+CREATE INDEX idx_ai_runs_tutorial ON ai_runs(tutorial_id, created_at DESC);
+CREATE INDEX idx_export_jobs_tutorial ON export_jobs(tutorial_id, created_at DESC);
+`;
+
+export const MIGRATIONS: Migration[] = [{ version: 1, name: 'initial_schema', sql: MIGRATION_001_SQL }];
+
+export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

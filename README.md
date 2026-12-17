@@ -1,0 +1,281 @@
+# WindowRecipe
+
+**桌面操作捕获与 AI 图文教程制作工具**（Windows 桌面应用）
+
+WindowRecipe 把一次桌面操作（点击、输入段、窗口切换）捕获为带截图的步骤草稿，后续迭代将提供 AI 中文初稿、应用内富文本与图片标注精修、确定性预检以及 PDF / HTML / Markdown 导出。
+
+> 当前进度：**迭代一（工程骨架与录制闭环）已完成主体**，版本 1.0.0。已可安装并体验“热键录制 → 点击/输入捕获 → 停止生成草稿 → 教程库/回收站 → 只读预览”。AI 初稿、标注编辑器、导出等属于迭代二/三，尚未实现，界面中也不会出现这些入口。详见 [迭代一记录](docs/iterations/iter-1.md) 与 [测试报告](docs/test-report.md)。
+
+![教程库](docs/evidence/iter-1/02-library-samples.png)
+
+## 目录
+
+- [已实现（迭代一）](#已实现迭代一)
+- [尚未实现](#尚未实现)
+- [快速开始](#快速开始)
+- [使用方式](#使用方式)
+- [常见问题与限制](#常见问题与限制)
+- [技术架构](#技术架构)
+- [开发与测试](#开发与测试)
+- [打包发布](#打包发布)
+- [数据与隐私](#数据与隐私)
+- [课程对齐与交付状态](#课程对齐与交付状态)
+
+## 已实现（迭代一）
+
+| 能力 | 说明 |
+| --- | --- |
+| 全局热键 | 默认 `Control+Alt+R` 开始、`Control+Alt+S` 停止、`Control+Alt+P` 暂停/继续；最小化到托盘仍生效；快捷键设置页支持修改、冲突时保留旧值、恢复默认 |
+| 托盘与悬浮条 | 主窗口关闭/最小化到托盘；录制时隐藏主窗口，底部出现 460×86 悬浮控制条（计时、步数、补一步、暂停/继续、停止）；停止或失败后自动恢复主窗口 |
+| 点击触发截图 | 点击时通过 `desktopCapturer` 捕获当前显示器原始分辨率截图；同窗口、同按键、48 DIP 内且 1.2 s 内的连续点击合并；1.2 s 后点击收口进入步骤队列 |
+| 键盘输入段 | 通过 `uiohook-napi` 全局键盘事件按“输入段”聚合（1.5 s 空闲或焦点切换收口）；不逐键截图；密码框永不保存字符；输入段在 3 s 内可附着到最近点击步骤 |
+| 窗口切换 | 切换前台窗口时生成窗口切换步骤与截图；UIA 辅助进程读取窗口标题、进程名、焦点控件（可能时） |
+| UIA 助手 | `resources/UiaHelper.cs` 编译为 `UiaHelper.exe`，由主进程经命名管道只读查询；支持焦点元素、坐标元素、窗口文本等 |
+| 截图超时与占位 | 截图 6 s 超时，重试 1 次（间隔 200 ms）；二次失败生成带提示的占位图，可在后续迭代替换 |
+| 手动补步 | 悬浮条“+ 补一步”生成手动步骤并尝试截取当前屏幕 |
+| 教程库 | 空库引导、一键加载 2 个示例教程、搜索、全部/草稿/已导出筛选、卡片缩略图、重命名、软删除到回收站、恢复、输入“彻底删除”二次确认 |
+| 只读预览编辑器 | 标题行内改名；步骤列表（步骤号、动作、状态、文字来源）；步骤只读预览（截图、自动遮挡预览、文本）；教程与步骤元信息；加载/空/错误状态 |
+| 数据层 | SQLite（`better-sqlite3`，WAL）+ 7 张表 + 版本化迁移 + 备份与恢复工具；所有写操作走事务与 zod 校验 |
+| 示例数据 | 两套内置示例：`配置 Python 开发环境`（8 步）与 `批量重命名实验报告`（5 步），截图由 `scripts/build-samples.mjs` 生成；示例未修改时复用、修改后加载为新副本 |
+| 打包 | `electron-builder` NSIS 安装包与免安装目录；安装/卸载/已安装副本冒烟通过 |
+
+![编辑器只读预览](docs/evidence/iter-1/03-editor-preview.png)
+
+## 尚未实现
+
+- **迭代二**：Tiptap 富文本编辑（加粗/颜色/高亮/批注）、Konva 图片标注（划线/箭头/矩形/文字/马赛克）、步骤排序/合并/拆分/替换截图、步骤状态机 UI（草稿/已编辑/已确认/人工锁定/版本归档/重新生成本步）、AI 初稿（可配置接口、加密保存 API Key、超时/重试/模板回退/不覆盖人工内容）、教程级 AI 内容；
+- **迭代三**：导出 PDF / HTML / Markdown 与离屏烘焙、导出前确定性预检、敏感自查与打码 UI、示例/设置/诊断增强、性能基准、故障演练、3 分钟演示视频与最终作品说明文档；
+- OCR 辅助打码、诊断包、每日自动备份与恢复属于 P1 可选增强，当前均未实现；
+- Git 仓库、提交历史与迭代标签尚未建立（见[已知限制](#已知限制与未完成项)）。
+
+> 当前应用中没有 AI 功能入口，也不存在“敬请期待”“假按钮”；未实现的能力不会在界面中展示。
+
+## 快速开始
+
+### 环境要求
+
+- Windows 10/11 x64
+- Node.js 24.x、npm 11.x（开发时需要）
+- .NET Framework 4.x（Windows 自带；用于 `scripts/build-uia-helper.ps1` 调用 `csc.exe` 编译 UIA 助手）
+- 无需单独安装 Rust / Python / Visual Studio
+
+> 在 DeepSeek Harness 的终端中运行 Node/Electron 前请执行 `$env:ELECTRON_RUN_AS_NODE = $null`，否则 Electron 可能按 Node 模式启动而看不到窗口。
+
+### 方式 A：直接安装（推荐给评审/演示）
+
+运行 `release/WindowRecipe-1.0.0-x64-setup.exe`，按安装向导完成。安装包未签名，Windows SmartScreen 可能提示；选择“更多信息 → 仍要运行”。
+
+当前构建位于：
+
+- 安装包：`release/WindowRecipe-1.0.0-x64-setup.exe`
+- 免安装目录：`release/win-unpacked/WindowRecipe.exe`
+
+### 方式 B：从源码运行
+
+```powershell
+cd D:\个人作品\windowrecipe
+$env:ELECTRON_RUN_AS_NODE = $null
+npm install
+npm run build:uia      # 编译 resources/UiaHelper.exe（源码修改后需要）
+npm run dev            # 开发模式启动
+```
+
+> `npm install` 可能提示 `electron-winstaller`、`uiohook-napi` 等安装脚本被忽略；本机环境使用已安装的预编译二进制并完成了构建与运行验证。若在新机器遇到 `better-sqlite3` 或 `uiohook-napi` 加载失败，请先确认 Node/Electron 版本与二进制 ABI 匹配，再执行 `npm run build:uia` 与 `npm run verify`。
+
+### 首次启动
+
+1. 主窗口打开后显示空教程库，点击 **加载示例教程** 或 **一键加载全部示例**。
+2. 点击示例卡片进入只读预览；点击步骤可在中间区域查看对应截图。
+3. 点击右上角 **开始录制**，或按 `Ctrl+Alt+R` 开始。
+
+## 使用方式
+
+### 录制一次操作
+
+1. 按 `Ctrl+Alt+R`（或点击右上角“开始录制”）。主窗口自动隐藏，屏幕底部出现悬浮控制条。
+2. 在目标应用中正常点击、输入或切换窗口：
+   - 同一区域 1.2 s 内的连续点击合并为一条“点击 N 次”；
+   - 键盘输入按输入段合并，1.5 s 空闲后收口；密码框内容不保存；
+   - 切换前台窗口会产生“切换到「应用/窗口标题」”的上下文步骤。
+3. 按 `Ctrl+Alt+S` 停止（或点悬浮条“停止”）；录制中可按 `Ctrl+Alt+P` 暂停/继续；也可点悬浮条“+ 补一步”手动补充步骤。
+4. 停止后主窗口恢复并自动打开刚生成的草稿教程，可逐条查看截图与文字。
+
+### 快捷键
+
+- `Control+Alt+R` 开始录制
+- `Control+Alt+S` 停止录制
+- `Control+Alt+P` 暂停 / 继续
+- 左侧 **快捷键** 页面可修改；修改后立即注册，若已被其他程序占用，旧快捷键保持不变并提示；可一键“恢复默认”或“重试注册”。
+
+### 教程库与回收站
+
+- **教程库**：搜索、按状态筛选、打开教程或重命名。
+- **回收站**：移入回收站的教程可恢复；点击“彻底删除”后须在弹窗中输入 `彻底删除` 才能永久删除记录与截图。
+- **示例未修改复用**：再次点击“加载示例教程”时，若示例从未被修改，会复用已有副本；若你修改过该示例，会加载一份新副本。
+
+### 数据位置
+
+默认在 `%APPDATA%\windowrecipe`（例如 `C:\Users\<用户名>\AppData\Roaming\windowrecipe`），设置页会显示实际路径。可用环境变量 `WR_USER_DATA_DIR` 覆盖（测试使用）。
+
+- `windowrecipe.db`：SQLite 数据库
+- `assets/tutorials/<tutorialId>/<uuid>.png`：原始截图
+- `samples/`：加载后的示例资源
+- `logs/`：主进程日志
+- `backups/`：数据库备份
+
+## 常见问题与限制
+
+### 已知限制与未完成项
+
+1. **AI、标注、导出尚未实现**：属于迭代二/三；当前界面只展示“迭代一预览版”。
+2. **现代记事本 / WinUI 输入读取限制**：UIA 助手对普通 Win32 Edit 与可编辑网页（contenteditable）可走“可编辑取值 / ASCII 兜底”；对现代记事本等 UWP 风格控件，TextPattern 读取分支尚未在干净环境复验。若输入控件是密码框或不可信类型，应用宁可显示“未捕获”，也不会保存原文。
+3. **安装包未签名**：首次运行可能触发 SmartScreen；无自动更新。
+4. **仅支持 Windows 10/11 x64**，未测试多显示器与不同缩放组合；当前开发验收环境为单屏 150% 缩放。
+5. **无 Git 仓库 / 标签**：开发机没有 `git` 命令；这会影响课程“≥3 次迭代提交历史”的要求，需在后续阶段补齐。
+6. **性能未测**：`Ctrl+Alt+R` 启动、点击→截图延迟等尚无正式基准数据；方案中的目标值不能视为已达成。
+7. **`npmRebuild: false`**：`electron-builder.yml` 关闭了原生模块的现场重建（本机没有 Visual Studio 构建工具）；升级 Electron/Node 后需重新验证 `better-sqlite3`、`uiohook-napi` 的预编译二进制兼容性。
+8. **`_work/` 目录**：仓库根下的 `_work/` 是迭代一开发过程中的临时目录（旧 CDP 脚本、日志、测试靶机、安装冒烟产物），已加入 `.gitignore` 且不参与构建；可以删除，不影响应用。
+9. **测试范围有限**：E2E 使用合成输入与隔离数据目录；真实密码框、多显示器、崩溃恢复、干净虚拟机走查尚未完成。详见 [测试报告](docs/test-report.md)。
+10. **键盘输入法**：ASCII 兜底只根据物理键位聚合可打印 ASCII 字符，不处理输入法候选文本/emoji；非 ASCII 输入建议使用可编辑控件的 ValuePattern/TextPattern 读取。
+11. **录制悬浮条本身**：悬浮条窗口已设置为不进入截图（`setContentProtection(true)`）并放在屏幕底部；但不同截图方式下是否完全不可见未做跨环境验证；截图仍是整屏（当前显示器）图像，示例中可见桌面其他窗口。
+
+### 安全与隐私提示
+
+- 应用当前不调用任何网络接口，也不包含遥测。
+- 录制模式会捕获当前屏幕并保存在本机；**不要在录制中处理你不想留存在本机的敏感信息**。密码框自动遮挡只在规则与单测层面验证，真实界面未验收。
+- 测试录制时请使用可丢弃的测试窗口；详见[迭代记录中的测试事故](docs/iterations/iter-1.md#45-测试过程中的事故与教训必须披露)。
+
+### 调试
+
+- 在 PowerShell 中启动开发或打包副本时，可加 `--remote-debugging-port=9333`（或 9555 等空闲端口），然后在 Node 中用 Playwright `chromium.connectOverCDP('http://127.0.0.1:9333')` 连接主窗与悬浮条进行自动化检查。
+- 主窗与悬浮条共享同一渲染入口：`#/` 为主应用，`#/hud` 为悬浮条。
+
+## 技术架构
+
+```text
+┌──────────────────────── 渲染层 Renderer（React 19 + TypeScript）────────────────────────┐
+│  LibraryPage（教程库/回收站）  EditorPage（只读预览）  SettingsPage（全局热键/信息）      │
+│  RecordingHud（#/hud 悬浮条）   Modal / Bits / TutorialCard 等组件                        │
+└───────────────────────────────▲─────────────────────────────────────────────────────────┘
+                                │ preload contextBridge：window.windowRecipe 白名单 API
+┌───────────────────────────────┴─────────────────────────────────────────────────────────┐
+│ 主进程 Main（Electron 43 / Node）                                                       │
+│  index.ts（窗口、托盘、悬浮条、单实例、CSP、资产协议）   ipc.ts（zod 校验的统一 IPC 契约）│
+│  recording/controller.ts（录制状态机、合并、输入段、截图队列、模板）                      │
+│  recording/systemAdapter.ts（uiohook-napi + desktopCapturer + screen）                    │
+│  recording/uiaClient.ts + windowsAdapter.ts（C# UIA 助手命名管道客户端）                  │
+│  services/tutorialService.ts · sampleService.ts · hotkeyService.ts                        │
+│  db/connection.ts · migrations.ts · repositories（SQLite WAL，7 张表）                     │
+└───────────────────────────────▲─────────────────────────────────────────────────────────┘
+                                │ child_process 命名管道（只读查询）
+                      resources/UiaHelper.exe（C# .NET Framework，UIAutomationClient）
+```
+
+### 目录结构
+
+```text
+windowrecipe/
+├─ src/
+│  ├─ main/                 主进程：窗口/托盘/悬浮条、IPC、数据、录制、服务
+│  │  ├─ db/                SQLite 连接、迁移、仓储
+│  │  ├─ recording/         控制器、系统适配器、UIA 客户端、窗口适配器
+│  │  └─ services/          教程服务、示例服务、热键服务
+│  ├─ preload/              windowRecipe API 注入
+│  ├─ renderer/             React 页面与样式（index.html、src/）
+│  └─ shared/               契约、常数、错误、zod schema、规则与渲染纯函数
+├─ resources/               UiaHelper.cs/exe、图标、示例图片与示例数据
+├─ scripts/                 build-uia-helper.ps1、build-samples.mjs
+├─ tests/
+│  ├─ unit/                 Vitest 单元测试（3 个文件，44 项）
+│  ├─ e2e/                  端到端测试与隔离输入靶机
+│  └─ e2e-artifacts/        E2E 最近一次输出（截图、last-run.json）
+├─ docs/
+│  ├─ iterations/iter-1.md  迭代一记录（含偏差、验证、遗留）
+│  ├─ test-report.md        测试报告
+│  └─ evidence/iter-1/      E2E 截图与结果文件
+├─ electron-builder.yml     打包配置（NSIS + 免安装目录）
+├─ electron.vite.config.ts  三进程构建配置
+└─ package.json
+```
+
+### 关键版本
+
+Electron 43.10.0 · React 19.3 · TypeScript 5.9 · electron-vite 6.0 · better-sqlite3 13.2 · uiohook-napi 1.5.5 · zod 4.6 · Vitest 5.1 · Playwright 1.66 · electron-builder 26.18。
+
+## 开发与测试
+
+所有命令在 `windowrecipe/` 目录下执行；如终端里 `Electron` 以 Node 模式运行，先执行 `$env:ELECTRON_RUN_AS_NODE = $null`。
+
+| 命令 | 作用 |
+| --- | --- |
+| `npm run dev` | 启动 electron-vite 开发模式（主窗 + 悬浮条） |
+| `npm run typecheck` | `tsc --noEmit` 检查主进程与渲染层两套 tsconfig |
+| `npm run lint` | ESLint（TypeScript、React Hooks、依赖边界规则） |
+| `npm test` | Vitest 单元测试（44 项） |
+| `npm run test:e2e` | 运行 E2E（Playwright + Electron，37 项断言；需先 `npm run build` 且 `UiaHelper.exe` 已编译） |
+| `npm run verify` | typecheck + lint + 单测 + 构建 |
+| `npm run build:uia` | 用 `csc.exe` 编译 `resources/UiaHelper.exe` |
+| `npm run build` | electron-vite 生产构建到 `out/` |
+| `npm run package` | 构建 + 编译 UIA 助手 + electron-builder NSIS 安装包（`release/`） |
+| `npm run package:dir` | 仅生成免安装目录 `release/win-unpacked/` |
+
+根 `package.json` 中未定义针对 Windows 以外平台的脚本；本迭代不承诺跨平台。
+
+### 已执行的验证结果（2026-12-17）
+
+- `npm run verify`：通过（typecheck、lint、44 项单测、生产构建、UIA 助手编译）
+- `npm run test:e2e`：37 项断言通过，约 16.5 s；结果在 `docs/evidence/iter-1/last-run.json`
+- `npm run package`：通过；生成 `release/WindowRecipe-1.0.0-x64-setup.exe`
+- 静默安装 → 已安装副本 CDP 冒烟 → 静默卸载：全部通过
+- **未执行**：完整人工 M1 彩排、性能基准、多显示器测试、真实密码框、干净虚拟机/第二台机器验收
+
+详细测试范围与局限见 [docs/test-report.md](docs/test-report.md)。
+
+## 打包发布
+
+```powershell
+$env:ELECTRON_RUN_AS_NODE = $null
+npm run verify
+npm run package
+```
+
+- 打包配置在 `electron-builder.yml`：`appId=com.windowrecipe.app`、`productName=WindowRecipe`、`artifactName=WindowRecipe-${version}-${arch}-setup.${ext}`；NSIS 为每用户安装（`perMachine: false`，可自选目录），中文安装向导。
+- 版本号在 `package.json`（当前 1.0.0）。
+- 可选环境变量（本机网络访问 GitHub 受限时）：
+  - `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`
+  - `ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/`
+  - `CSC_IDENTITY_AUTO_DISCOVERY=false`（未配置证书时跳过签名）
+- 安装包未签名；公开分发前请自行签名并做好 SmartScreen 提示说明。
+- 打包会同时重新编译 `resources/UiaHelper.exe`（需要 .NET Framework 4.x 的 `csc.exe`）。
+- 不执行原生模块源码重建（`npmRebuild: false`），以减少缺少 VS 工具链时的构建失败；代价是升级 Electron 后必须预先验证 `better-sqlite3`、`uiohook-napi` 是否有匹配 ABI 的预编译包。
+
+## 数据与隐私
+
+- 所有教程与截图默认只保存在本机用户数据目录；当前版本不访问网络。
+- 密码框不保存字符；输入段摘要上限 200 字；不保存全量按键日志。
+- 录入测试时请使用自建/可丢弃的窗口；不要用用户已打开的应用作为“靶机”。 E2E 使用临时 `WR_USER_DATA_DIR`，不污染日常数据。
+- 软删除（回收站）保留记录与截图，恢复可还原；彻底删除会删除记录与对应图片文件（`safeDeleteFile` 仅允许删除数据目录内的资产路径）。
+
+## 课程对齐与交付状态
+
+| 课程要求 | 当前（迭代一）状态 |
+| --- | --- |
+| Windows 桌面应用、界面有设计感 | 已有可安装桌面应用；迭代一界面使用墨绿/米白/橙色品牌色与三栏布局（见证据截图） |
+| 全局快捷键录制 + 托盘常驻 | 已实现并实测（合成热键） |
+| 点击触发截图、快速连点合并 | 已实现；单测覆盖合并规则，真实录制与 E2E 覆盖点击触发截图 |
+| AI 核心初稿 / 模板回退 | **未开始（迭代二）**；迭代一仅有本地模板与 `ai_state` 字段，无 AI 调用、界面无 AI 入口 |
+| 人工精修（富文本/标注/步骤操作） | **未开始（迭代二）**；当前仅只读预览与标题改名 |
+| 预检与 PDF / HTML / Markdown 导出 | **未开始（迭代三）** |
+| 示例数据一键加载 | 已实现，2 个示例 |
+| 失败不阻塞 / 人工内容不被覆盖 | 就迭代一范围：截图失败占位、输入未知降级、录制失败恢复主窗；完整 AI 条件写回/人工锁定在迭代二实现并验证 |
+| ≥3 次迭代与 Git 提交历史 | **未满足**：仅完成迭代一工作，且无 Git 仓库/标签，需在后续补齐 |
+| 五件套（安装包、源码仓库、≤3 分钟视频、AI 使用说明、作品说明文档） | 安装包与源码已具备；Git 仓库、视频、最终说明文档、AI 使用说明尚未定稿（当前有 132 页开发方案 + 一页纸，位于仓库上一级目录） |
+
+### 课程交付物现状
+
+- 安装包：`release/WindowRecipe-1.0.0-x64-setup.exe`（迭代一版本，不代表最终作品）
+- 开发方案（132 页 PDF / Word）与一页纸：位于 `D:\个人作品\`（仓库上一级）
+- 迭代一记录：[docs/iterations/iter-1.md](docs/iterations/iter-1.md)
+- 测试报告：[docs/test-report.md](docs/test-report.md)
+- E2E 证据：[docs/evidence/iter-1/](docs/evidence/iter-1/)
+- 演示视频、AI 使用说明、最终作品说明文档：待迭代二/三完成后制作

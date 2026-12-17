@@ -1,0 +1,418 @@
+{
+  "key": "excel-rename",
+  "version": 1,
+  "title": "批量重命名实验报告",
+  "titleSource": "template",
+  "summary": "用 5 步演示在文件资源管理器中批量重命名 5 份实验报告：选中、F2 快捷键、输入新名称并核对结果。",
+  "summarySource": "template",
+  "steps": [
+    {
+      "actionType": "click",
+      "title": "打开「实验报告」文件夹",
+      "richText": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "在文件资源管理器中打开 "
+              },
+              {
+                "type": "text",
+                "text": "实验报告",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " 文件夹，确认 5 份待提交的 Word 文档。"
+              }
+            ]
+          }
+        ]
+      },
+      "screenshot": "excel-files.png",
+      "annotation": {
+        "schemaVersion": 1,
+        "image": {
+          "width": 1280,
+          "height": 720
+        },
+        "shapes": [
+          {
+            "id": "shp_b1rect",
+            "type": "rect",
+            "x": 250,
+            "y": 72,
+            "width": 420,
+            "height": 72,
+            "stroke": "#D9480F",
+            "strokeWidth": 4
+          }
+        ],
+        "comments": []
+      },
+      "workflowState": "ai_draft",
+      "aiState": "none",
+      "textSource": "template",
+      "sensitiveReview": "unchecked",
+      "context": {
+        "target": "实验报告",
+        "window": {
+          "handle": null,
+          "title": "实验报告 - 文件资源管理器",
+          "processName": "explorer"
+        },
+        "windowKey": "hwnd:explorer-1",
+        "clickCount": 1
+      }
+    },
+    {
+      "actionType": "click",
+      "title": "选中第一份实验报告",
+      "richText": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "单击 "
+              },
+              {
+                "type": "text",
+                "text": "实验报告_1.docx",
+                "marks": [
+                  {
+                    "type": "textStyle",
+                    "attrs": {
+                      "color": "#2563EB"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "，准备重命名。"
+              }
+            ]
+          }
+        ]
+      },
+      "screenshot": "excel-files.png",
+      "annotation": {
+        "schemaVersion": 1,
+        "image": {
+          "width": 1280,
+          "height": 720
+        },
+        "shapes": [
+          {
+            "id": "shp_b2rect",
+            "type": "rect",
+            "x": 268,
+            "y": 202,
+            "width": 982,
+            "height": 48,
+            "stroke": "#D9480F",
+            "strokeWidth": 4
+          }
+        ],
+        "comments": []
+      },
+      "workflowState": "ai_draft",
+      "aiState": "applied",
+      "textSource": "ai",
+      "sensitiveReview": "unchecked",
+      "context": {
+        "target": "实验报告_1.docx",
+        "window": {
+          "handle": null,
+          "title": "实验报告 - 文件资源管理器",
+          "processName": "explorer"
+        },
+        "windowKey": "hwnd:explorer-1",
+        "clickCount": 1
+      }
+    },
+    {
+      "actionType": "shortcut",
+      "title": "按 F2 开始重命名",
+      "richText": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "按 "
+              },
+              {
+                "type": "text",
+                "text": "F2",
+                "marks": [
+                  {
+                    "type": "bold"
+                  },
+                  {
+                    "type": "highlight",
+                    "attrs": {
+                      "color": "#FDE68A"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " 进入文件名编辑状态，不要先删除文件扩展名。"
+              }
+            ]
+          }
+        ]
+      },
+      "screenshot": "excel-files.png",
+      "annotation": {
+        "schemaVersion": 1,
+        "image": {
+          "width": 1280,
+          "height": 720
+        },
+        "shapes": [
+          {
+            "id": "shp_b3arrow",
+            "type": "arrow",
+            "points": [
+              800,
+              360,
+              520,
+              236
+            ],
+            "stroke": "#D9480F",
+            "strokeWidth": 5
+          },
+          {
+            "id": "shp_b3label",
+            "type": "text",
+            "x": 820,
+            "y": 348,
+            "text": "按 F2 重命名",
+            "color": "#1F2937",
+            "fontSize": 22
+          }
+        ],
+        "comments": []
+      },
+      "workflowState": "confirmed",
+      "aiState": "applied",
+      "textSource": "ai",
+      "sensitiveReview": "unchecked",
+      "context": {
+        "target": "实验报告_1.docx",
+        "window": {
+          "handle": null,
+          "title": "实验报告 - 文件资源管理器",
+          "processName": "explorer"
+        },
+        "windowKey": "hwnd:explorer-1",
+        "shortcut": "F2"
+      }
+    },
+    {
+      "actionType": "input",
+      "title": "输入统一的新文件名",
+      "richText": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "输入 "
+              },
+              {
+                "type": "text",
+                "text": "实验报告_01.docx",
+                "marks": [
+                  {
+                    "type": "highlight",
+                    "attrs": {
+                      "color": "#FDE68A"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " 并回车确认。"
+              }
+            ]
+          }
+        ]
+      },
+      "screenshot": "excel-files.png",
+      "annotation": {
+        "schemaVersion": 1,
+        "image": {
+          "width": 1280,
+          "height": 720
+        },
+        "shapes": [
+          {
+            "id": "shp_b4arrow",
+            "type": "arrow",
+            "points": [
+              920,
+              470,
+              560,
+              254
+            ],
+            "stroke": "#D9480F",
+            "strokeWidth": 5
+          },
+          {
+            "id": "shp_b4label",
+            "type": "text",
+            "x": 900,
+            "y": 456,
+            "text": "输入：实验报告_01.docx",
+            "color": "#1F2937",
+            "fontSize": 22
+          }
+        ],
+        "comments": []
+      },
+      "workflowState": "edited",
+      "aiState": "none",
+      "textSource": "manual",
+      "sensitiveReview": "unchecked",
+      "context": {
+        "target": "实验报告_1.docx",
+        "window": {
+          "handle": null,
+          "title": "实验报告 - 文件资源管理器",
+          "processName": "explorer"
+        },
+        "windowKey": "hwnd:explorer-1",
+        "inputKind": "text",
+        "inputSummary": "实验报告_01.docx"
+      }
+    },
+    {
+      "actionType": "manual",
+      "title": "核对重命名结果",
+      "richText": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "确认 5 个文件已依次变为 "
+              },
+              {
+                "type": "text",
+                "text": "实验报告_01.docx",
+                "marks": [
+                  {
+                    "type": "textStyle",
+                    "attrs": {
+                      "color": "#2563EB"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " 至 "
+              },
+              {
+                "type": "text",
+                "text": "实验报告_05.docx",
+                "marks": [
+                  {
+                    "type": "textStyle",
+                    "attrs": {
+                      "color": "#2563EB"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "，文件数量和"
+              },
+              {
+                "type": "text",
+                "text": "扩展名",
+                "marks": [
+                  {
+                    "type": "comment",
+                    "attrs": {
+                      "commentId": "cmt_verify1"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "保持不变。"
+              }
+            ]
+          }
+        ]
+      },
+      "screenshot": "excel-renamed.png",
+      "annotation": {
+        "schemaVersion": 1,
+        "image": {
+          "width": 1280,
+          "height": 720
+        },
+        "shapes": [
+          {
+            "id": "shp_b5rect",
+            "type": "rect",
+            "x": 268,
+            "y": 202,
+            "width": 982,
+            "height": 48,
+            "stroke": "#2B8A3E",
+            "strokeWidth": 4
+          }
+        ],
+        "comments": [
+          {
+            "id": "cmt_verify1",
+            "index": 1,
+            "text": "若看不到扩展名，请在“查看”中开启“文件扩展名”后再核对。",
+            "anchorText": "扩展名",
+            "createdAt": "2026-12-16T09:26:00.000Z"
+          }
+        ]
+      },
+      "workflowState": "ai_draft",
+      "aiState": "applied",
+      "textSource": "ai",
+      "sensitiveReview": "none",
+      "context": {
+        "target": "实验报告_01.docx",
+        "window": {
+          "handle": null,
+          "title": "实验报告 - 文件资源管理器",
+          "processName": "explorer"
+        },
+        "windowKey": "hwnd:explorer-1",
+        "manual": true
+      }
+    }
+  ]
+}

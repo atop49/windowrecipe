@@ -1,0 +1,720 @@
+{
+  "key": "python-env",
+  "version": 1,
+  "title": "配置 Python 开发环境",
+  "titleSource": "template",
+  "summary": "从打开终端到导出依赖清单的 8 步演示：含 AI 初稿、人工修改与确认、批注、马赛克打码和手动补录。",
+  "summarySource": "template",
+  "steps": [
+    {
+      "actionType": "click",
+      "title": "打开 Windows PowerShell",
+      "richText": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "点击任务栏上的 "
+              },
+              {
+                "type": "text",
+                "text": "Windows 终端",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "，选择 "
+              },
+              {
+                "type": "text",
+                "text": "Windows PowerShell",
+                "marks": [
+                  {
+                    "type": "textStyle",
+                    "attrs": {
+                      "color": "#B45309"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "。"
+              }
+            ]
+          }
+        ]
+      },
+      "screenshot": "python-env.png",
+      "annotation": {
+        "schemaVersion": 1,
+        "image": {
+          "width": 1280,
+          "height": 720
+        },
+        "shapes": [],
+        "comments": []
+      },
+      "workflowState": "ai_draft",
+      "aiState": "none",
+      "textSource": "template",
+      "sensitiveReview": "unchecked",
+      "context": {
+        "target": "Windows 终端",
+        "window": {
+          "handle": null,
+          "title": "桌面",
+          "processName": "explorer"
+        },
+        "windowKey": "proc:explorer:桌面",
+        "clickCount": 1,
+        "displayId": 1
+      }
+    },
+    {
+      "actionType": "input",
+      "title": "创建虚拟环境",
+      "richText": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "进入项目目录后，输入 "
+              },
+              {
+                "type": "text",
+                "text": "python -m venv .venv",
+                "marks": [
+                  {
+                    "type": "highlight",
+                    "attrs": {
+                      "color": "#FDE68A"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "，创建名为 "
+              },
+              {
+                "type": "text",
+                "text": ".venv",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " 的隔离环境。"
+              }
+            ]
+          }
+        ]
+      },
+      "screenshot": "python-env.png",
+      "annotation": {
+        "schemaVersion": 1,
+        "image": {
+          "width": 1280,
+          "height": 720
+        },
+        "shapes": [
+          {
+            "id": "shp_a2rect",
+            "type": "rect",
+            "x": 348,
+            "y": 86,
+            "width": 270,
+            "height": 36,
+            "stroke": "#D9480F",
+            "strokeWidth": 4
+          },
+          {
+            "id": "shp_a2arrow",
+            "type": "arrow",
+            "points": [
+              700,
+              150,
+              630,
+              106
+            ],
+            "stroke": "#D9480F",
+            "strokeWidth": 5
+          },
+          {
+            "id": "shp_a2label",
+            "type": "text",
+            "x": 720,
+            "y": 132,
+            "text": "创建隔离环境",
+            "color": "#FFFFFF",
+            "fontSize": 22
+          }
+        ],
+        "comments": []
+      },
+      "workflowState": "ai_draft",
+      "aiState": "none",
+      "textSource": "template",
+      "sensitiveReview": "unchecked",
+      "context": {
+        "target": "Windows PowerShell",
+        "window": {
+          "handle": null,
+          "title": "Windows PowerShell",
+          "processName": "powershell"
+        },
+        "windowKey": "hwnd:powershell-1",
+        "inputKind": "text",
+        "inputSummary": "python -m venv .venv"
+      }
+    },
+    {
+      "actionType": "input",
+      "title": "激活虚拟环境",
+      "richText": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "输入 "
+              },
+              {
+                "type": "text",
+                "text": ".venv\\Scripts\\Activate.ps1",
+                "marks": [
+                  {
+                    "type": "highlight",
+                    "attrs": {
+                      "color": "#FDE68A"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " 激活虚拟环境；命令提示符前出现 "
+              },
+              {
+                "type": "text",
+                "text": "(.venv)",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " 表示已生效。"
+              }
+            ]
+          }
+        ]
+      },
+      "screenshot": "python-env.png",
+      "annotation": {
+        "schemaVersion": 1,
+        "image": {
+          "width": 1280,
+          "height": 720
+        },
+        "shapes": [
+          {
+            "id": "shp_a3rect",
+            "type": "rect",
+            "x": 348,
+            "y": 142,
+            "width": 330,
+            "height": 36,
+            "stroke": "#D9480F",
+            "strokeWidth": 4
+          },
+          {
+            "id": "shp_a3label",
+            "type": "text",
+            "x": 700,
+            "y": 186,
+            "text": "激活后提示符会带 (.venv)",
+            "color": "#FFFFFF",
+            "fontSize": 22
+          }
+        ],
+        "comments": []
+      },
+      "workflowState": "ai_draft",
+      "aiState": "applied",
+      "textSource": "ai",
+      "sensitiveReview": "unchecked",
+      "context": {
+        "target": "Windows PowerShell",
+        "window": {
+          "handle": null,
+          "title": "Windows PowerShell",
+          "processName": "powershell"
+        },
+        "windowKey": "hwnd:powershell-1",
+        "inputKind": "text",
+        "inputSummary": ".venv\\Scripts\\Activate.ps1"
+      }
+    },
+    {
+      "actionType": "input",
+      "title": "安装依赖 requests",
+      "richText": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "在虚拟环境中输入 "
+              },
+              {
+                "type": "text",
+                "text": "pip install ",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "requests",
+                "marks": [
+                  {
+                    "type": "bold"
+                  },
+                  {
+                    "type": "highlight",
+                    "attrs": {
+                      "color": "#FDE68A"
+                    }
+                  },
+                  {
+                    "type": "comment",
+                    "attrs": {
+                      "commentId": "cmt_req1"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "，等待安装完成。"
+              }
+            ]
+          }
+        ]
+      },
+      "screenshot": "python-env.png",
+      "annotation": {
+        "schemaVersion": 1,
+        "image": {
+          "width": 1280,
+          "height": 720
+        },
+        "shapes": [
+          {
+            "id": "shp_a4rect",
+            "type": "rect",
+            "x": 444,
+            "y": 198,
+            "width": 262,
+            "height": 36,
+            "stroke": "#D9480F",
+            "strokeWidth": 4
+          },
+          {
+            "id": "shp_a4label",
+            "type": "text",
+            "x": 720,
+            "y": 232,
+            "text": "注意：先确认提示符是 (.venv)",
+            "color": "#FFD43B",
+            "fontSize": 22
+          }
+        ],
+        "comments": [
+          {
+            "id": "cmt_req1",
+            "index": 1,
+            "text": "生产项目建议固定版本号，例如 requests==2.32.3。",
+            "anchorText": "requests",
+            "createdAt": "2026-12-16T09:20:00.000Z"
+          }
+        ]
+      },
+      "workflowState": "edited",
+      "aiState": "applied",
+      "textSource": "manual",
+      "sensitiveReview": "unchecked",
+      "context": {
+        "target": "Windows PowerShell",
+        "window": {
+          "handle": null,
+          "title": "Windows PowerShell",
+          "processName": "powershell"
+        },
+        "windowKey": "hwnd:powershell-1",
+        "inputKind": "text",
+        "inputSummary": "pip install requests"
+      }
+    },
+    {
+      "actionType": "input",
+      "title": "验证安装",
+      "richText": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "运行 "
+              },
+              {
+                "type": "text",
+                "text": "python -c \"import requests; print(requests.__version__)\"",
+                "marks": [
+                  {
+                    "type": "textStyle",
+                    "attrs": {
+                      "color": "#2563EB"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "，终端输出 "
+              },
+              {
+                "type": "text",
+                "text": "2.32.3",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " 即说明安装成功。"
+              }
+            ]
+          }
+        ]
+      },
+      "screenshot": "python-env.png",
+      "annotation": {
+        "schemaVersion": 1,
+        "image": {
+          "width": 1280,
+          "height": 720
+        },
+        "shapes": [
+          {
+            "id": "shp_a5rect",
+            "type": "rect",
+            "x": 444,
+            "y": 254,
+            "width": 696,
+            "height": 36,
+            "stroke": "#D9480F",
+            "strokeWidth": 4
+          },
+          {
+            "id": "shp_a5label",
+            "type": "text",
+            "x": 520,
+            "y": 342,
+            "text": "这里会输出版本号 2.32.3",
+            "color": "#FFD43B",
+            "fontSize": 22
+          }
+        ],
+        "comments": []
+      },
+      "workflowState": "confirmed",
+      "aiState": "applied",
+      "textSource": "ai",
+      "sensitiveReview": "unchecked",
+      "context": {
+        "target": "Windows PowerShell",
+        "window": {
+          "handle": null,
+          "title": "Windows PowerShell",
+          "processName": "powershell"
+        },
+        "windowKey": "hwnd:powershell-1",
+        "inputKind": "text",
+        "inputSummary": "python -c \"import requests; print(requests.__version__)\""
+      }
+    },
+    {
+      "actionType": "input",
+      "title": "导出依赖清单",
+      "richText": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "输入 "
+              },
+              {
+                "type": "text",
+                "text": "pip freeze > requirements.txt",
+                "marks": [
+                  {
+                    "type": "highlight",
+                    "attrs": {
+                      "color": "#FDE68A"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "，把当前环境的依赖版本写入文件。"
+              }
+            ]
+          }
+        ]
+      },
+      "screenshot": "python-env.png",
+      "annotation": {
+        "schemaVersion": 1,
+        "image": {
+          "width": 1280,
+          "height": 720
+        },
+        "shapes": [
+          {
+            "id": "shp_a6rect",
+            "type": "rect",
+            "x": 444,
+            "y": 366,
+            "width": 364,
+            "height": 36,
+            "stroke": "#D9480F",
+            "strokeWidth": 4
+          },
+          {
+            "id": "shp_a6arrow",
+            "type": "arrow",
+            "points": [
+              880,
+              420,
+              814,
+              396
+            ],
+            "stroke": "#D9480F",
+            "strokeWidth": 5
+          },
+          {
+            "id": "shp_a6label",
+            "type": "text",
+            "x": 900,
+            "y": 408,
+            "text": "生成 requirements.txt",
+            "color": "#FFFFFF",
+            "fontSize": 22
+          }
+        ],
+        "comments": []
+      },
+      "workflowState": "confirmed",
+      "aiState": "applied",
+      "textSource": "ai",
+      "sensitiveReview": "unchecked",
+      "context": {
+        "target": "Windows PowerShell",
+        "window": {
+          "handle": null,
+          "title": "Windows PowerShell",
+          "processName": "powershell"
+        },
+        "windowKey": "hwnd:powershell-1",
+        "inputKind": "text",
+        "inputSummary": "pip freeze > requirements.txt"
+      }
+    },
+    {
+      "actionType": "manual",
+      "title": "打码终端中的个人信息",
+      "richText": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "示例会隐藏终端路径中的 "
+              },
+              {
+                "type": "text",
+                "text": "用户名",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "。发布教程前请检查截图是否包含账号、路径或其他个人信息。"
+              }
+            ]
+          }
+        ]
+      },
+      "screenshot": "python-env.png",
+      "annotation": {
+        "schemaVersion": 1,
+        "image": {
+          "width": 1280,
+          "height": 720
+        },
+        "shapes": [
+          {
+            "id": "shp_a7m1",
+            "type": "mosaic",
+            "variant": "pixelated",
+            "x": 80,
+            "y": 88,
+            "width": 236,
+            "height": 30,
+            "blockSize": 18,
+            "locked": false
+          },
+          {
+            "id": "shp_a7m2",
+            "type": "mosaic",
+            "variant": "pixelated",
+            "x": 80,
+            "y": 144,
+            "width": 236,
+            "height": 30,
+            "blockSize": 18,
+            "locked": false
+          },
+          {
+            "id": "shp_a7label",
+            "type": "text",
+            "x": 600,
+            "y": 470,
+            "text": "示例：终端路径中的用户名已打码",
+            "color": "#FFFFFF",
+            "fontSize": 22
+          }
+        ],
+        "comments": []
+      },
+      "workflowState": "edited",
+      "aiState": "none",
+      "textSource": "manual",
+      "sensitiveReview": "masked",
+      "context": {
+        "target": "Windows PowerShell",
+        "window": {
+          "handle": null,
+          "title": "Windows PowerShell",
+          "processName": "powershell"
+        },
+        "windowKey": "hwnd:powershell-1",
+        "manual": true
+      }
+    },
+    {
+      "actionType": "input",
+      "title": "退出虚拟环境",
+      "richText": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "确认版本号无误后输入 "
+              },
+              {
+                "type": "text",
+                "text": "exit",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " 并回车，退出虚拟环境。"
+              }
+            ]
+          }
+        ]
+      },
+      "screenshot": "python-env.png",
+      "annotation": {
+        "schemaVersion": 1,
+        "image": {
+          "width": 1280,
+          "height": 720
+        },
+        "shapes": [
+          {
+            "id": "shp_a8rect",
+            "type": "rect",
+            "x": 444,
+            "y": 422,
+            "width": 74,
+            "height": 36,
+            "stroke": "#D9480F",
+            "strokeWidth": 4
+          }
+        ],
+        "comments": []
+      },
+      "workflowState": "ai_draft",
+      "aiState": "fallback",
+      "textSource": "template",
+      "sensitiveReview": "unchecked",
+      "context": {
+        "target": "Windows PowerShell",
+        "window": {
+          "handle": null,
+          "title": "Windows PowerShell",
+          "processName": "powershell"
+        },
+        "windowKey": "hwnd:powershell-1",
+        "inputKind": "text",
+        "inputSummary": "exit"
+      }
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "startedAt": "2026-12-17T05:55:00.587Z",
+  "finishedAt": "2026-12-17T05:55:17.193Z",
+  "passed": 37,
+  "status": "passed",
+  "artifacts": [
+    "01-library-empty.png",
+    "02-library-samples.png",
+    "03-editor-preview.png",
+    "04-settings-hotkeys.png",
+    "05-recording-editor.png"
+  ],
+  "recorded": {
+    "title": "录制教程 · 2026-12-17 13:55",
+    "steps": [
+      {
+        "actionType": "click",
+        "title": "点击「输入测试区」，输入「hello world」",
+        "inputKind": "ascii",
+        "inputSummary": "hello world",
+        "screenshotPath": "tutorials/tut_1dfzm83qzpjw/stp_jw2aaxitf3xh.png"
+      }
+    ]
+  }
+}
