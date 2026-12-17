@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 import { desktopCapturer, screen } from 'electron';
-import type { UiohookKeyboardEvent, UiohookMouseEvent } from 'uiohook-napi';
+import type { UiohookKeyboardEvent, UiohookMouseEvent, UiohookWheelEvent } from 'uiohook-napi';
 import { AppError } from '../../shared/errors';
 import type { DisplaySnapshot } from '../../shared/rules/coords';
 import { perfRecorder } from './perf';
@@ -12,6 +12,23 @@ export interface PointerDownEvent {
   ts: number;
   x: number;
   y: number;
+  button: 'left' | 'right';
+}
+
+export interface PointerUpEvent {
+  ts: number;
+  x: number;
+  y: number;
+  startX: number;
+  startY: number;
+}
+
+export interface WheelEvent {
+  ts: number;
+  x: number;
+  y: number;
+  direction: 'up' | 'down' | 'left' | 'right';
+  amount: number;
 }
 
 export interface KeyDownEvent {
@@ -25,11 +42,16 @@ export interface KeyDownEvent {
 
 export interface InputSink {
   onMouseDown(event: PointerDownEvent): void;
+  onMouseUp(event: PointerUpEvent): void;
+  onWheel(event: WheelEvent): void;
   onKeyDown(event: KeyDownEvent): void;
 }
 
 interface UiohookLike {
   on(event: 'mousedown', listener: (event: UiohookMouseEvent) => void): unknown;
+  on(event: 'mouseup', listener: (event: UiohookMouseEvent) => void): unknown;
+  on(event: 'mousemove', listener: (event: UiohookMouseEvent) => void): unknown;
+  on(event: 'wheel', listener: (event: UiohookWheelEvent) => void): unknown;
   on(event: 'keydown', listener: (event: UiohookKeyboardEvent) => void): unknown;
   removeListener(event: string, listener: (...args: never[]) => void): unknown;
   start(): void;
@@ -155,14 +177,29 @@ export class WindowsAdapter implements SystemAdapter {
   private hookAttached = false;
   private hookRunning = false;
   private sink: InputSink | null = null;
+  private downButton: 'left' | null = null;
+  private startX = 0;
+  private startY = 0;
+  private lastX = 0;
+  private lastY = 0;
 
   private readonly onMouseDown = (event: UiohookMouseEvent): void => {
     const at = Date.now();
     const startedAt = performance.now();
     try {
-      // uiohook button=1 为左键；右键/中键不触发截图步骤（右键菜单可作为点击目标由左键确认）。
-      if (event.button !== 1) return;
-      this.sink?.onMouseDown({ ts: at, x: Math.round(event.x), y: Math.round(event.y) });
+      const x = Math.round(event.x);
+      const y = Math.round(event.y);
+      // Windows 上 button=1 左键，button=2 右键；中键暂不记录。
+      if (event.button === 1) {
+        this.downButton = 'left';
+        this.startX = x;
+        this.startY = y;
+        this.lastX = x;
+        this.lastY = y;
+        this.sink?.onMouseDown({ ts: at, x, y, button: 'left' });
+      } else if (event.button === 2) {
+        this.sink?.onMouseDown({ ts: at, x, y, button: 'right' });
+      }
     } finally {
       const handlerMs = performance.now() - startedAt;
       perfRecorder.record({
@@ -171,6 +208,43 @@ export class WindowsAdapter implements SystemAdapter {
         handlerMs,
         button: typeof event.button === 'number' ? event.button : undefined,
       });
+    }
+  };
+
+  private readonly onMouseUp = (event: UiohookMouseEvent): void => {
+    if (event.button !== 1 || this.downButton !== 'left') return;
+    this.downButton = null;
+    // 松开时使用窗口内记录的鼠标最后位置；钩子回调只做轻量字段读取与入队。
+    this.sink?.onMouseUp({
+      ts: Date.now(),
+      x: Math.round(event.x || this.lastX),
+      y: Math.round(event.y || this.lastY),
+      startX: this.startX,
+      startY: this.startY,
+    });
+  };
+
+  private readonly onMouseMove = (event: UiohookMouseEvent): void => {
+    if (!this.hookRunning) return;
+    this.lastX = Math.round(event.x);
+    this.lastY = Math.round(event.y);
+  };
+
+  private readonly onWheel = (event: UiohookWheelEvent): void => {
+    const at = Date.now();
+    const horizontal = event.direction === 4;
+    const direction: 'up' | 'down' | 'left' | 'right' = horizontal
+      ? event.rotation < 0
+        ? 'left'
+        : 'right'
+      : event.rotation < 0
+        ? 'up'
+        : 'down';
+    const amount = Math.max(1, Math.min(10, Math.round(Math.abs(event.rotation) / 120) || 1));
+    try {
+      this.sink?.onWheel({ ts: at, x: Math.round(event.x), y: Math.round(event.y), direction, amount });
+    } catch {
+      /* 入队回调异常不应影响系统钩子 */
     }
   };
 
@@ -219,6 +293,9 @@ export class WindowsAdapter implements SystemAdapter {
     try {
       if (!this.hookAttached) {
         hook.on('mousedown', this.onMouseDown);
+        hook.on('mouseup', this.onMouseUp);
+        hook.on('mousemove', this.onMouseMove);
+        hook.on('wheel', this.onWheel);
         hook.on('keydown', this.onKeyDown);
         this.hookAttached = true;
       }
@@ -239,6 +316,9 @@ export class WindowsAdapter implements SystemAdapter {
     if (this.hookAttached) {
       try {
         hook.removeListener('mousedown', this.onMouseDown as (...args: never[]) => void);
+        hook.removeListener('mouseup', this.onMouseUp as (...args: never[]) => void);
+        hook.removeListener('mousemove', this.onMouseMove as (...args: never[]) => void);
+        hook.removeListener('wheel', this.onWheel as (...args: never[]) => void);
         hook.removeListener('keydown', this.onKeyDown as (...args: never[]) => void);
       } catch {
         /* 忽略 */

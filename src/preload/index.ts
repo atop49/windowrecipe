@@ -15,6 +15,7 @@ import {
   type ExportStartInput,
   type HotkeysView,
   type PrecheckResult,
+  type RecordingPreferences,
   type RecordingState,
   type Result,
   type StepContentPatch,
@@ -83,7 +84,16 @@ const api: WindowRecipeApi = {
     stop: () => ipcRenderer.invoke(IPC.recordingStop) as Promise<Result<RecordingState>>,
     addManualStep: (input: { title?: string }) =>
       ipcRenderer.invoke(IPC.recordingManualStep, input) as Promise<Result<Step>>,
+    preferences: () => ipcRenderer.invoke(IPC.recordingPreferences) as Promise<Result<RecordingPreferences>>,
+    updatePreferences: (patch: Partial<RecordingPreferences>) =>
+      ipcRenderer.invoke(IPC.recordingUpdatePreferences, patch) as Promise<Result<RecordingPreferences>>,
     onStateChange: (callback) => subscribe<RecordingState>(IPC.recordingStateEvent, callback),
+  },
+  hud: {
+    setExpanded: (expanded: boolean) =>
+      ipcRenderer.invoke(IPC.hudSetExpanded, expanded) as Promise<Result<{ expanded: boolean }>>,
+    moveBy: (dx: number, dy: number) =>
+      ipcRenderer.invoke(IPC.hudMoveBy, { dx, dy }) as Promise<Result<{ x: number; y: number }>>,
   },
   hotkeys: {
     get: () => ipcRenderer.invoke(IPC.hotkeysGet) as Promise<Result<HotkeysView>>,

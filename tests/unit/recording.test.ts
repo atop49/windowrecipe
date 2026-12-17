@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { openDatabase, type Db } from '../../src/main/db/connection';
@@ -210,6 +218,24 @@ function click(h: Harness, x: number, y: number): void {
   h.controller.handleClick({ ts: Date.now(), x, y });
 }
 
+function mouseDown(h: Harness, x: number, y: number, button: 'left' | 'right' = 'left'): void {
+  h.controller.handleMouseDown({ ts: Date.now(), x, y, button });
+}
+
+function mouseUp(h: Harness, x: number, y: number, startX = x, startY = y): void {
+  h.controller.handleMouseUp({ ts: Date.now(), x, y, startX, startY });
+}
+
+function wheel(
+  h: Harness,
+  direction: 'up' | 'down' | 'left' | 'right',
+  amount: number,
+  x = 620,
+  y = 310,
+): void {
+  h.controller.handleWheel({ ts: Date.now(), x, y, direction, amount });
+}
+
 function key(
   h: Harness,
   keycode: number,
@@ -384,9 +410,9 @@ describe('录制控制器：点击合并与截图', () => {
   it('原生截图快路径直接写文件，不调用 desktopCapturer，PNG 尺寸写入标注', async () => {
     const adapter = new NativeCaptureAdapter();
     const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
-    let receivedPath = '';
+    let initialPath = '';
     adapter.captureToFileImpl = async (_display, absPath) => {
-      receivedPath = absPath;
+      if (!initialPath && !absPath.endsWith('.probe.png')) initialPath = absPath;
       mkdirSync(dirname(absPath), { recursive: true });
       writeFileSync(absPath, png);
       return { width: 1600, height: 900 };
@@ -394,16 +420,17 @@ describe('录制控制器：点击合并与截图', () => {
     const h = makeHarness(adapter);
     await start(h);
     click(h, 620, 310);
-    await tick(305);
+    // 300 ms 待定点击提交 → 原生后帧写入 → 120 ms 后做一次稳定探测（内容一致即停止）。
+    await tick(305 + 140);
 
     const steps = stepsOf(h);
     expect(steps).toHaveLength(1);
     const step = steps[0]!;
-    expect(adapter.nativeCalls).toBe(1);
+    expect(adapter.nativeCalls).toBe(2);
     expect(adapter.captureCalls).toBe(0);
     expect(step.screenshotPath).not.toBeNull();
-    expect(receivedPath).toBe(join(h.paths.assetsDir, step.screenshotPath!));
-    expect(readFileSync(receivedPath).equals(png)).toBe(true);
+    expect(initialPath).toBe(join(h.paths.assetsDir, step.screenshotPath!));
+    expect(readFileSync(initialPath).equals(png)).toBe(true);
     expect(step.imageWidth).toBe(1600);
     expect(step.imageHeight).toBe(900);
     expect(step.annotation.image).toEqual({ width: 1600, height: 900 });
@@ -677,7 +704,24 @@ describe('录制控制器：输入附着与快捷键/窗口切换', () => {
     expect(keyLabel(31)).toBe('S');
   });
 
-  it('点击发生在另一个窗口时先插入窗口切换步骤', async () => {
+  it('Windows 扩展键的 0xEE00 键码能映射为可读键名', () => {
+    // uiohook-napi 在 Windows 上对方向键/翻页键等返回 0xEE00 | 扫描码。
+    expect(keyLabel(61001)).toBe('PageUp');
+    expect(keyLabel(61009)).toBe('PageDown');
+    expect(keyLabel(60999)).toBe('Home');
+    expect(keyLabel(61007)).toBe('End');
+    expect(keyLabel(61010)).toBe('Insert');
+    expect(keyLabel(61011)).toBe('Delete');
+    expect(keyLabel(61000)).toBe('ArrowUp');
+    expect(keyLabel(61008)).toBe('ArrowDown');
+    expect(keyLabel(61003)).toBe('ArrowLeft');
+    expect(keyLabel(61005)).toBe('ArrowRight');
+    // 保留 Linux 风格键码的兼容映射。
+    expect(keyLabel(3665)).toBe('PageDown');
+    expect(keyLabel(57419)).toBe('ArrowLeft');
+  });
+
+  it('由点击引起的窗口切换并入点击步骤上下文，不另起窗口切换步骤', async () => {
     const h = makeHarness();
     await start(h);
     click(h, 620, 310);
@@ -688,12 +732,12 @@ describe('录制控制器：输入附着与快捷键/窗口切换', () => {
     await tick(350);
 
     const steps = stepsOf(h);
-    expect(steps.map((s) => s.actionType)).toEqual(['click', 'window_switch', 'click']);
-    expect(steps.map((s) => s.orderIndex)).toEqual([0, 1, 2]);
-    expect(steps[1]!.title).toBe('切换到「系统设置」');
+    expect(steps.map((s) => s.actionType)).toEqual(['click', 'click']);
+    expect(steps.map((s) => s.orderIndex)).toEqual([0, 1]);
+    expect(steps[1]!.context.previousWindowTitle).toBe('示例窗口');
     expect(steps[1]!.context.windowKey).toBe('hwnd:200');
-    expect(steps[2]!.context.target).toBe('应用');
-    expect(steps[2]!.context.windowKey).toBe('hwnd:200');
+    expect(steps[1]!.context.window?.title).toBe('系统设置');
+    expect(steps[1]!.context.target).toBe('应用');
   });
 
   it('暂停期间忽略事件，继续后点击不与暂停前的步骤合并；时长不计暂停', async () => {
@@ -763,5 +807,146 @@ describe('录制控制器：输入附着与快捷键/窗口切换', () => {
     // 挂起的截图会在两次 6 秒超时后退化为占位，队列随后收尾。
     await tick(6000 + 200 + 6000);
     await tick(2000);
+  });
+});
+
+describe('录制增强：自有点击过滤、拖拽、右键、滚动、独立按键与双帧', () => {
+  it('落在自有窗口矩形内的点击与手动补一步不产生重复点击步骤', async () => {
+    const h = makeHarness();
+    h.controller.setOwnWindowRects([{ x: 0, y: 0, width: 400, height: 100 }]);
+    await start(h);
+    mouseDown(h, 120, 40, 'left');
+    mouseUp(h, 120, 40);
+    mouseDown(h, 120, 40, 'right');
+    await tick(400);
+    expect(stepsOf(h)).toHaveLength(0);
+
+    // 模拟点击 HUD「补一步」：只有手动步骤本身，前后没有点击/窗口切换步骤。
+    const manual = await h.controller.addManualStep({ title: '补一步：打开设置' });
+    await tick(50);
+    expect(manual.actionType).toBe('manual');
+    expect(manual.title).toContain('补一步');
+    const steps = stepsOf(h);
+    expect(steps.map((s) => s.actionType)).toEqual(['manual']);
+    expect(steps[0]!.context.manual).toBe(true);
+  });
+
+  it('左键长距离拖动记为 drag 步骤，并保存操作前画面', async () => {
+    const h = makeHarness();
+    await start(h);
+    mouseDown(h, 600, 300);
+    mouseUp(h, 760, 300, 600, 300);
+    await tick(450);
+    const steps = stepsOf(h);
+    expect(steps.map((s) => s.actionType)).toEqual(['drag']);
+    const step = steps[0]!;
+    expect(step.title).toBe('拖动「确定」');
+    expect(step.plainText).toContain('拖动');
+    expect(step.context.dragFrom).toEqual({ x: 600, y: 300 });
+    expect(step.context.dragTo).toEqual({ x: 760, y: 300 });
+    expect(step.context.dragDistanceDip).toBe(160);
+    expect(step.context.beforeScreenshotPath).toMatch(/\.before\.png$/);
+    expect(existsSync(join(h.paths.assetsDir, step.context.beforeScreenshotPath!))).toBe(true);
+  });
+
+  it('右键生成 right_click 步骤，包含操作前与操作后两张截图', async () => {
+    const h = makeHarness();
+    await start(h);
+    mouseDown(h, 620, 310, 'right');
+    await tick(400);
+    const steps = stepsOf(h);
+    expect(steps.map((s) => s.actionType)).toEqual(['right_click']);
+    expect(steps[0]!.title).toBe('右键点击「确定」');
+    expect(steps[0]!.context.beforeScreenshotPath).toMatch(/\.before\.png$/);
+    expect(steps[0]!.screenshotPath).toMatch(/\.png$/);
+    expect(existsSync(join(h.paths.assetsDir, steps[0]!.screenshotPath!))).toBe(true);
+  });
+
+  it('同方向连续滚轮合并为一步 scroll，按空闲阈值收口', async () => {
+    const h = makeHarness();
+    await start(h);
+    wheel(h, 'down', 3);
+    await tick(100);
+    wheel(h, 'down', 2);
+    await tick(520);
+    const steps = stepsOf(h);
+    expect(steps.map((s) => s.actionType)).toEqual(['scroll']);
+    expect(steps).toHaveLength(1);
+    expect(steps[0]!.title).toBe('向下滚动页面');
+    expect(steps[0]!.context.scrollDirection).toBe('down');
+    expect(steps[0]!.context.scrollSteps).toBe(5);
+    expect(steps[0]!.context.beforeScreenshotPath).toMatch(/\.before\.png$/);
+  });
+
+  it('详细模式下独立按键合并为 key 步骤；精简模式忽略导航键与滚轮', async () => {
+    const h = makeHarness();
+    await start(h);
+    key(h, 3665); // PageDown
+    await tick(100);
+    key(h, 3665);
+    await tick(850);
+    const steps = stepsOf(h);
+    expect(steps.map((s) => s.actionType)).toEqual(['key']);
+    expect(steps[0]!.title).toBe('按下 PageDown → PageDown');
+    expect(steps[0]!.context.keyNames).toEqual(['PageDown', 'PageDown']);
+    expect(steps[0]!.context.keyCount).toBe(2);
+    expect(steps[0]!.context.beforeScreenshotPath).toMatch(/\.before\.png$/);
+
+    const brief = makeHarness();
+    await start(brief);
+    brief.controller.setCaptureMode('brief');
+    wheel(brief, 'down', 3);
+    key(brief, 3665);
+    mouseDown(brief, 620, 310, 'right');
+    await tick(900);
+    expect(stepsOf(brief)).toHaveLength(0);
+    // 精简模式仍保留左键点击（拖拽被当作点击处理）。
+    mouseDown(brief, 620, 310);
+    mouseUp(brief, 760, 310, 620, 310);
+    await tick(400);
+    const briefSteps = stepsOf(brief);
+    expect(briefSteps.map((s) => s.actionType)).toEqual(['click']);
+  });
+
+  it('独立窗口切换停留约 500ms 才生成 window_switch 步骤', async () => {
+    const h = makeHarness();
+    await start(h);
+    h.adapter.window = WINDOW_B;
+    h.adapter.pointElement = () => ({ window: WINDOW_B, element: element({ name: '应用' }) });
+    await tick(350 + 350 + 500 + 150);
+    const steps = stepsOf(h);
+    expect(steps.map((s) => s.actionType)).toEqual(['window_switch']);
+    expect(steps[0]!.title).toBe('切换到「系统设置」');
+    expect(steps[0]!.context.previousWindowTitle).toBe('示例窗口');
+    expect(steps[0]!.context.windowKey).toBe('hwnd:200');
+  });
+
+  it('关闭操作前帧后不保存 before 截图；合并的快速连点不残留多余预取文件', async () => {
+    const off = makeHarness();
+    off.controller.setCaptureBeforeFrame(false);
+    await start(off);
+    mouseDown(off, 620, 310);
+    mouseUp(off, 620, 310);
+    await tick(400);
+    const offStep = stepsOf(off)[0]!;
+    expect(offStep.actionType).toBe('click');
+    expect(offStep.context.beforeScreenshotPath).toBeUndefined();
+
+    const h = makeHarness();
+    await start(h);
+    mouseDown(h, 620, 310);
+    mouseUp(h, 620, 310);
+    await tick(100);
+    mouseDown(h, 626, 312);
+    mouseUp(h, 626, 312);
+    await tick(450);
+    const steps = stepsOf(h);
+    expect(steps).toHaveLength(1);
+    expect(steps[0]!.context.clickCount).toBe(2);
+    expect(steps[0]!.context.beforeScreenshotPath).toMatch(/\.before\.png$/);
+    const tutorialDir = join(h.paths.assetsDir, 'tutorials', steps[0]!.tutorialId);
+    const files = readdirSync(tutorialDir);
+    expect(files.filter((name) => name.startsWith('pre_'))).toEqual([]);
+    expect(files.filter((name) => name.endsWith('.before.png'))).toHaveLength(1);
   });
 });

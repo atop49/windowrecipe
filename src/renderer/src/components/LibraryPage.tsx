@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, FolderOpen, RefreshCw, Search, Sparkles, Trash2, X } from 'lucide-react';
+import { BookOpen, FolderOpen, Play, RefreshCw, Search, Sparkles, Trash2, X } from 'lucide-react';
 import type { SampleMeta, TutorialFilter, TutorialSummary } from '@shared/types';
 import { api, errorText, unwrap } from '../api';
 import { EmptyState, ErrorBanner, NoticeBanner, Spinner } from './Bits';
@@ -42,6 +42,7 @@ export function LibraryPage({ mode }: { mode: 'library' | 'trash' }): ReactNode 
   const [purgeTarget, setPurgeTarget] = useState<TutorialSummary | null>(null);
   const [purgeText, setPurgeText] = useState('');
   const [modalError, setModalError] = useState<string | null>(null);
+  const [aiLabel, setAiLabel] = useState('查看状态');
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(query.trim()), 180);
@@ -89,15 +90,22 @@ export function LibraryPage({ mode }: { mode: 'library' | 'trash' }): ReactNode 
     };
   }, [reloadKey]);
 
-  const hasActiveFilter = query.trim().length > 0 || (!trash && filter !== 'all');
-  const counts = useMemo(() => {
-    const list = items ?? [];
-    return {
-      total: list.length,
-      draft: list.filter((item) => item.derivedStatus === 'draft').length,
-      exported: list.filter((item) => item.derivedStatus === 'exported').length,
+  useEffect(() => {
+    if (trash) return;
+    let cancelled = false;
+    void api.ai
+      .settings()
+      .then((result) => {
+        if (cancelled || !result.ok) return;
+        setAiLabel(result.value.enabled && result.value.hasKey ? '已启用' : '未配置');
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
     };
-  }, [items]);
+  }, [trash]);
+
+  const hasActiveFilter = query.trim().length > 0 || (!trash && filter !== 'all');
 
   const reload = (): void => setReloadKey((value) => value + 1);
   const closeModals = (): void => {
@@ -210,33 +218,43 @@ export function LibraryPage({ mode }: { mode: 'library' | 'trash' }): ReactNode 
 
   return (
     <section className="library-page">
-      <div className="hero">
+      <div className="hero hero-compact">
         <div className="hero-copy">
           <div className="eyebrow">
             {trash ? <Trash2 size={14} aria-hidden="true" /> : <FolderOpen size={14} aria-hidden="true" />}
             {trash ? '回收站' : '教程库'}
           </div>
-          <h1>{trash ? '已删除的教程' : '把一次桌面操作，变成一份可照着完成的教程'}</h1>
+          <h1>{trash ? '已删除的教程' : '把一次桌面操作，变成一份照着能完成的教程'}</h1>
           <p>
             {trash
               ? '删除的教程会先保存在这里，确认不再需要后再彻底删除。'
-              : '按 Ctrl + Alt + R 开始录制，点击自动截图并生成步骤；停止后回到这里继续查看和编辑。'}
+              : '打开教程继续编辑，或从一次真实录制开始。录制时主窗口自动隐藏，右上角悬浮胶囊可补一步、暂停或停止。'}
           </p>
         </div>
         {!trash ? (
-          <div className="hero-stats" aria-label="教程统计">
-            <div>
-              <strong>{counts.total}</strong>
-              <span>{hasActiveFilter ? '当前结果' : '教程总数'}</span>
-            </div>
-            <div>
-              <strong>{counts.draft}</strong>
-              <span>草稿</span>
-            </div>
-            <div>
-              <strong>{counts.exported}</strong>
-              <span>已导出</span>
-            </div>
+          <div className="hero-actions">
+            <button type="button" className="btn primary big" onClick={() => navigate('/record')}>
+              <Play size={17} aria-hidden="true" />
+              开始录制
+            </button>
+            <button
+              type="button"
+              className="btn ghost"
+              disabled={loadingSamples}
+              onClick={() => void loadSamples()}
+            >
+              {loadingSamples ? <Spinner size={15} /> : <Sparkles size={15} aria-hidden="true" />}
+              加载示例
+            </button>
+            <button
+              type="button"
+              className="ai-status-pill"
+              title="AI 助手设置与运行记录"
+              onClick={() => navigate('/ai')}
+            >
+              <Sparkles size={14} aria-hidden="true" />
+              AI 助手 · {aiLabel}
+            </button>
           </div>
         ) : null}
       </div>

@@ -24,6 +24,21 @@ export const SCREENSHOT_TIMEOUT_MS = 6000;
 /** 超时或失败的采集最多再试一次（只重试一次，避免队列被无限占用）。 */
 export const SCREENSHOT_MAX_ATTEMPTS = 2;
 
+/** 操作采集（详细模式）：拖拽、滚动段与按键段。 */
+export const DRAG_MIN_DIP = 8;
+export const SCROLL_IDLE_MS = 450;
+export const SCROLL_MIN_DELTA = 40;
+export const KEY_SEGMENT_IDLE_MS = 800;
+export const KEY_SEGMENT_MAX_KEYS = 8;
+
+/** 独立窗口切换：轮询间隔、持续稳定时间。 */
+export const WINDOW_SWITCH_POLL_MS = 350;
+export const WINDOW_SWITCH_DWELL_MS = 500;
+
+/** 操作后画面稳定探测：间隔与上限。 */
+export const AFTER_FRAME_PROBE_INTERVAL_MS = 120;
+export const AFTER_FRAME_MAX_WAIT_MS = 1200;
+
 /** 事件队列上限：溢出时丢弃最旧的未消费事件并记录 REC_EVENT_BACKLOG。 */
 export const EVENT_QUEUE_LIMIT = 4096;
 
@@ -96,6 +111,10 @@ export const SENSITIVE_LABELS = {
 
 export const ACTION_LABELS = {
   click: '点击',
+  right_click: '右键',
+  drag: '拖动',
+  scroll: '滚动',
+  key: '按键',
   input: '输入',
   shortcut: '快捷键',
   window_switch: '窗口切换',

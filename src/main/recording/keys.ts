@@ -125,6 +125,17 @@ const SPECIAL_CODES: Record<number, string> = {
   57419: 'ArrowLeft',
   57421: 'ArrowRight',
   57420: 'ArrowDown',
+  // Windows 上 uiohook-napi 对扩展键返回 0xEE00 | 扫描码（实测值，与上面的 Linux 键码并存）。
+  60999: 'Home',
+  61007: 'End',
+  61009: 'PageDown',
+  61001: 'PageUp',
+  61010: 'Insert',
+  61011: 'Delete',
+  61000: 'ArrowUp',
+  61003: 'ArrowLeft',
+  61005: 'ArrowRight',
+  61008: 'ArrowDown',
 };
 
 const MODIFIER_CODES = new Set([29, 3613, 42, 54, 56, 3640, 3675, 3676]);

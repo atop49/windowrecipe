@@ -313,7 +313,17 @@ try {
   check('HUD 页面存在', Boolean(hud));
   hud.setDefaultTimeout(8000);
   const hudCdp = await ctx.newCDPSession(hud);
+  // 新悬浮窗默认收起为胶囊；展开后才显示状态文字与按钮。
+  await hud.locator('.hud-page.is-collapsed').waitFor({ timeout: 4000 });
+  await hud.locator('.hud-expand').click();
+  await hud.locator('.hud-page.is-expanded').waitFor({ timeout: 4000 });
   await hud.locator('.hud-status strong').filter({ hasText: '录制中' }).waitFor({ timeout: 4000 });
+  const ensureHudExpanded = async () => {
+    if ((await hud.locator('.hud-page.is-expanded').count()) === 0) {
+      await hud.locator('.hud-expand').click();
+      await hud.locator('.hud-page.is-expanded').waitFor({ timeout: 4000 });
+    }
+  };
   const st0 = await api(async () => await window.windowRecipe.recording.state());
   check(
     '录制已开始并生成草稿 id',
@@ -431,6 +441,7 @@ try {
     return h;
   });
   await sleep(350);
+  await ensureHudExpanded();
   await hud.locator('.hud-status strong').filter({ hasText: '已暂停' }).waitFor({ timeout: 3000 });
   await screenshot(hud, hudCdp, '03-hud-paused.png');
   results.metrics.hotkeyPauseMs = pauseHotkey.latencyMs;
@@ -458,10 +469,12 @@ try {
   });
   results.metrics.hotkeyResumeMs = resumeHotkey.latencyMs;
   await sleep(350);
+  await ensureHudExpanded();
   await hud.locator('.hud-status strong').filter({ hasText: '录制中' }).waitFor({ timeout: 3000 });
 
   // 8. HUD“补一步” → 生成带截图的手动步骤
   await phase('补一步（手动步骤）', async () => {
+    await ensureHudExpanded();
     await hud.locator('button').filter({ hasText: '补一步' }).first().click();
     let found = null;
     let all = [];

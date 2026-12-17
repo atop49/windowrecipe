@@ -146,10 +146,83 @@ ALTER TABLE export_jobs_v3 RENAME TO export_jobs;
 CREATE INDEX idx_export_jobs_tutorial ON export_jobs(tutorial_id, created_at DESC);
 `;
 
+// v4：扩展 steps.action_type 的 CHECK。SQLite 不支持修改 CHECK，只能重建；重建期间先备份
+// step_revisions 与自引用，避免 DROP TABLE 时的外键级联删除历史版本和合并后的引用。
+const MIGRATION_004_SQL = `
+CREATE TEMP TABLE _rev_backup AS SELECT * FROM step_revisions;
+DROP TABLE step_revisions;
+CREATE TABLE steps_v4 (
+  id TEXT PRIMARY KEY,
+  tutorial_id TEXT NOT NULL REFERENCES tutorials(id) ON DELETE CASCADE,
+  session_id TEXT REFERENCES recording_sessions(id) ON DELETE SET NULL,
+  order_index INTEGER NOT NULL CHECK (order_index >= 0),
+  action_type TEXT NOT NULL CHECK (action_type IN (
+    'click', 'right_click', 'drag', 'scroll', 'key', 'input', 'window_switch', 'shortcut', 'manual'
+  )),
+  title TEXT NOT NULL,
+  rich_text_json TEXT NOT NULL CHECK (json_valid(rich_text_json)),
+  plain_text TEXT NOT NULL,
+  screenshot_path TEXT,
+  image_width INTEGER,
+  image_height INTEGER,
+  annotation_json TEXT NOT NULL CHECK (json_valid(annotation_json)),
+  workflow_state TEXT NOT NULL CHECK (workflow_state IN ('ai_draft', 'edited', 'confirmed')),
+  ai_state TEXT NOT NULL CHECK (ai_state IN ('none', 'generating', 'applied', 'fallback')),
+  text_source TEXT NOT NULL CHECK (text_source IN ('template', 'ai', 'manual')),
+  sensitive_review TEXT NOT NULL CHECK (sensitive_review IN ('unchecked', 'none', 'masked')),
+  revision INTEGER NOT NULL CHECK (revision >= 1),
+  context_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(context_json)),
+  merged_into_step_id TEXT REFERENCES steps_v4(id) ON DELETE SET NULL,
+  deleted_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  confirmed_at INTEGER,
+  CHECK (
+    (screenshot_path IS NULL AND image_width IS NULL AND image_height IS NULL)
+    OR (
+      screenshot_path IS NOT NULL
+      AND image_width IS NOT NULL AND image_width > 0
+      AND image_height IS NOT NULL AND image_height > 0
+    )
+  ),
+  CHECK (merged_into_step_id IS NULL OR merged_into_step_id <> id)
+);
+INSERT INTO steps_v4 (id, tutorial_id, session_id, order_index, action_type, title, rich_text_json, plain_text,
+  screenshot_path, image_width, image_height, annotation_json, workflow_state, ai_state, text_source,
+  sensitive_review, revision, context_json, merged_into_step_id, deleted_at, created_at, updated_at, confirmed_at)
+  SELECT id, tutorial_id, session_id, order_index, action_type, title, rich_text_json, plain_text,
+    screenshot_path, image_width, image_height, annotation_json, workflow_state, ai_state, text_source,
+    sensitive_review, revision, context_json, merged_into_step_id, deleted_at, created_at, updated_at, confirmed_at
+  FROM steps;
+DROP TABLE steps;
+ALTER TABLE steps_v4 RENAME TO steps;
+CREATE TABLE step_revisions (
+  id TEXT PRIMARY KEY,
+  step_id TEXT NOT NULL REFERENCES steps(id) ON DELETE CASCADE,
+  revision_no INTEGER NOT NULL CHECK (revision_no >= 1),
+  title TEXT NOT NULL,
+  rich_text_json TEXT NOT NULL CHECK (json_valid(rich_text_json)),
+  plain_text TEXT NOT NULL,
+  ai_state TEXT NOT NULL CHECK (ai_state IN ('none', 'generating', 'applied', 'fallback')),
+  text_source TEXT NOT NULL CHECK (text_source IN ('template', 'ai', 'manual')),
+  reason TEXT NOT NULL CHECK (reason IN ('ai_draft', 'manual_edit', 'regenerate', 'merge', 'split', 'restore')),
+  workflow_state TEXT CHECK (workflow_state IN ('ai_draft', 'edited', 'confirmed')),
+  created_at INTEGER NOT NULL,
+  UNIQUE (step_id, revision_no)
+);
+INSERT INTO step_revisions SELECT * FROM _rev_backup;
+DROP TABLE _rev_backup;
+CREATE INDEX idx_steps_order ON steps(tutorial_id, deleted_at, merged_into_step_id, order_index);
+CREATE INDEX idx_steps_session ON steps(session_id);
+CREATE INDEX idx_steps_merged ON steps(merged_into_step_id);
+CREATE INDEX ux_revisions_step_rev ON step_revisions(step_id, revision_no);
+`;
+
 export const MIGRATIONS: Migration[] = [
   { version: 1, name: 'initial_schema', sql: MIGRATION_001_SQL },
   { version: 2, name: 'step_confirmed_at', sql: MIGRATION_002_SQL },
   { version: 3, name: 'export_jobs_cancelled', sql: MIGRATION_003_SQL },
+  { version: 4, name: 'actions_pointer_scroll_key', sql: MIGRATION_004_SQL },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

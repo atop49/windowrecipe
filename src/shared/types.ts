@@ -57,6 +57,19 @@ export interface RecordingState {
   lastFinishedTutorialId: string | null;
 }
 
+export type CaptureMode = 'detailed' | 'brief';
+
+export interface RecordingPreferences {
+  /** detailed：详解（含右键、拖拽、滚动、独立按键、独立窗口切换）；brief：精简（左键、输入、快捷键、手动补步）。 */
+  captureMode: CaptureMode;
+  /** 是否为每次操作保留“操作前”一帧（默认开启，可在编辑器中切换查看）。 */
+  captureBeforeFrame: boolean;
+}
+
+export function defaultRecordingPreferences(): RecordingPreferences {
+  return { captureMode: 'detailed', captureBeforeFrame: true };
+}
+
 export interface HotkeyStatus {
   action: HotkeyAction;
   label: string;
@@ -323,6 +336,10 @@ export const IPC = {
   recordingResume: 'recording:resume',
   recordingStop: 'recording:stop',
   recordingManualStep: 'recording:addManualStep',
+  recordingPreferences: 'recording:preferences',
+  recordingUpdatePreferences: 'recording:updatePreferences',
+  hudSetExpanded: 'hud:setExpanded',
+  hudMoveBy: 'hud:moveBy',
   hotkeysGet: 'hotkeys:get',
   hotkeysTryRegister: 'hotkeys:tryRegister',
   hotkeysRetry: 'hotkeys:retry',
@@ -426,7 +443,13 @@ export interface WindowRecipeApi {
     resume(): Promise<Result<RecordingState>>;
     stop(): Promise<Result<RecordingState>>;
     addManualStep(input: { title?: string }): Promise<Result<Step>>;
+    preferences(): Promise<Result<RecordingPreferences>>;
+    updatePreferences(patch: Partial<RecordingPreferences>): Promise<Result<RecordingPreferences>>;
     onStateChange(callback: (state: RecordingState) => void): () => void;
+  };
+  hud: {
+    setExpanded(expanded: boolean): Promise<Result<{ expanded: boolean }>>;
+    moveBy(dx: number, dy: number): Promise<Result<{ x: number; y: number }>>;
   };
   hotkeys: {
     get(): Promise<Result<HotkeysView>>;

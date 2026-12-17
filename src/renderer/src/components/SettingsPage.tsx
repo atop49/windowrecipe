@@ -49,7 +49,7 @@ function formatWhen(timestamp: number): string {
   });
 }
 
-export function SettingsPage(): ReactNode {
+export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }): ReactNode {
   const [view, setView] = useState<HotkeysView | null>(null);
   const [drafts, setDrafts] = useState<Record<HotkeyAction, string>>({
     start: '',
@@ -60,7 +60,7 @@ export function SettingsPage(): ReactNode {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'success' | 'info' | 'warn'; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [tab, setTab] = useState<'hotkeys' | 'ai'>('hotkeys');
+  const isAi = mode === 'ai';
 
   const [ai, setAi] = useState<AiSettingsView | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -310,46 +310,16 @@ export function SettingsPage(): ReactNode {
       <div className="hero">
         <div className="hero-copy">
           <div className="eyebrow">
-            <Keyboard size={14} aria-hidden="true" />
-            设置与隐私
+            {isAi ? <Sparkles size={14} aria-hidden="true" /> : <Keyboard size={14} aria-hidden="true" />}
+            {isAi ? 'AI 助手' : '设置'}
           </div>
-          <h1>{tab === 'ai' ? '让 AI 草稿可控可用' : '让录制随手可用'}</h1>
+          <h1>{isAi ? '让 AI 草稿可控可用' : '让录制随手可用'}</h1>
           <p>
-            {tab === 'ai'
+            {isAi
               ? 'AI 只负责改写步骤标题与描述；失败、超时或输出不合格时保留本地模板，人工编辑与已确认步骤不会被批量覆盖。Key 由主进程加密保存，界面不回显明文。'
               : '全局快捷键在应用最小化到托盘时同样有效。修改会立即生效；如果组合已被其他程序占用，原快捷键保持不变。'}
           </p>
         </div>
-      </div>
-
-      <div className="settings-tabs" role="tablist" aria-label="设置分区">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'hotkeys'}
-          className={`settings-tab${tab === 'hotkeys' ? ' active' : ''}`}
-          onClick={() => {
-            setTab('hotkeys');
-            setNotice(null);
-          }}
-        >
-          <Keyboard size={15} aria-hidden="true" />
-          全局快捷键
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'ai'}
-          className={`settings-tab${tab === 'ai' ? ' active' : ''}`}
-          onClick={() => {
-            setTab('ai');
-            setNotice(null);
-            void refreshRuns();
-          }}
-        >
-          <Sparkles size={15} aria-hidden="true" />
-          AI 助手
-        </button>
       </div>
 
       {notice ? (
@@ -357,10 +327,10 @@ export function SettingsPage(): ReactNode {
           {notice.text}
         </NoticeBanner>
       ) : null}
-      {tab === 'hotkeys' && error ? <ErrorBanner message={error} /> : null}
-      {tab === 'ai' && aiError ? <ErrorBanner message={aiError} /> : null}
+      {!isAi && error ? <ErrorBanner message={error} /> : null}
+      {isAi && aiError ? <ErrorBanner message={aiError} /> : null}
 
-      {tab === 'hotkeys' ? (
+      {!isAi ? (
         <div className="settings-grid">
           <div className="card hotkeys-card">
             <div className="card-head">

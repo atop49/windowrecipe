@@ -197,6 +197,7 @@ export function EditorPage(): ReactNode {
   const [splitOpen, setSplitOpen] = useState(false);
   const [splitOffset, setSplitOffset] = useState(0);
   const [exportOpen, setExportOpen] = useState(false);
+  const [frame, setFrame] = useState<'after' | 'before'>('after');
 
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -264,6 +265,7 @@ export function EditorPage(): ReactNode {
     setSaveState('saved');
     setSavedAt(step.updatedAt);
     setError(null);
+    setFrame('after');
     selectionRef.current = null;
   }
 
@@ -1493,11 +1495,47 @@ export function EditorPage(): ReactNode {
               <section className="ed2-section" aria-label="截图与标注">
                 <div className="ed2-section-head">
                   <h4>截图与标注</h4>
-                  <span className="muted small">
-                    {draft.annotation.shapes.length} 个标注 · 坐标以原图像素存储
-                  </span>
+                  <div className="ed2-section-tools">
+                    {selectedStep.context.beforeScreenshotPath &&
+                    selectedStep.context.beforeScreenshotPath !== selectedStep.screenshotPath ? (
+                      <div className="frame-switch" role="tablist" aria-label="截图帧切换">
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={frame === 'after'}
+                          className={frame === 'after' ? 'active' : ''}
+                          onClick={() => setFrame('after')}
+                        >
+                          操作后
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={frame === 'before'}
+                          className={frame === 'before' ? 'active' : ''}
+                          onClick={() => setFrame('before')}
+                        >
+                          操作前
+                        </button>
+                      </div>
+                    ) : null}
+                    <span className="muted small">
+                      {draft.annotation.shapes.length} 个标注 · 坐标以原图像素存储
+                    </span>
+                  </div>
                 </div>
-                {selectedStep.screenshotPath ? (
+                {frame === 'before' && selectedStep.context.beforeScreenshotPath ? (
+                  <div className="ed2-before-frame">
+                    <img
+                      src={api.assets.toUrl(selectedStep.context.beforeScreenshotPath ?? '') ?? ''}
+                      alt="操作前画面"
+                      draggable={false}
+                    />
+                    <p className="muted small">
+                      操作前画面 · 仅作对照；图片标注和导出始终使用「操作后」的画面。
+                    </p>
+                  </div>
+                ) : selectedStep.screenshotPath ? (
                   <AnnotationEditor
                     annotation={draft.annotation}
                     imageUrl={api.assets.toUrl(selectedStep.screenshotPath)}

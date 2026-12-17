@@ -2,7 +2,7 @@ import { ipcMain } from 'electron';
 import { z } from 'zod';
 import { AppError, toResult, type Result } from '../shared/errors';
 import { HOTKEY_ACTIONS } from '../shared/constants';
-import { IPC, type AppInfo } from '../shared/types';
+import { IPC, type AppInfo, type RecordingPreferences } from '../shared/types';
 import type { RecordingController } from './recording/controller';
 import type { SampleService } from './services/sampleService';
 import type { HotkeyService } from './services/hotkeyService';
@@ -31,11 +31,25 @@ export interface IpcDependencies {
   aiSettings: AiSettingsService;
   aiRuns: AiRunRepository;
   export: ExportService;
+  recordingPrefs: {
+    get(): RecordingPreferences;
+    update(patch: Partial<RecordingPreferences>): RecordingPreferences;
+  };
+  hud: {
+    setExpanded(expanded: boolean): { expanded: boolean };
+    moveBy(dx: number, dy: number): { x: number; y: number };
+  };
 }
 
 const idSchema = z.string().regex(TUTORIAL_ID_RE, '教程编号格式不正确');
 const titleSchema = z.string().min(1, '标题不能为空').max(80, '标题不能超过 80 个字符');
 const summarySchema = z.string().max(300, '教程简介不能超过 300 个字符');
+const recordingPrefsSchema = z
+  .object({
+    captureMode: z.enum(['detailed', 'brief']).optional(),
+    captureBeforeFrame: z.boolean().optional(),
+  })
+  .strict();
 const stepIdSchema = z.string().regex(/^stp_[a-z0-9]{12}$/, '步骤编号格式不正确');
 const revisionSchema = z.number().int().min(1, '修订号不合法');
 const stepPatchSchema = z
@@ -196,6 +210,26 @@ export function registerIpc(deps: IpcDependencies): void {
     const parsed = parseWith(manualStepInputSchema, input, '手动补步参数');
     const title = parsed?.title?.trim();
     return deps.recording.addManualStep(title ? { title } : {});
+  });
+  handle(IPC.recordingPreferences, () => deps.recordingPrefs.get());
+  handle(IPC.recordingUpdatePreferences, (patch) => {
+    const parsed = parseWith(recordingPrefsSchema, patch, '录制选项');
+    return deps.recordingPrefs.update(parsed);
+  });
+  handle(IPC.hudSetExpanded, (expanded) => {
+    const parsed = parseWith(z.boolean(), expanded, '悬浮窗状态');
+    return deps.hud.setExpanded(parsed);
+  });
+  handle(IPC.hudMoveBy, (delta) => {
+    const parsed = parseWith(
+      z.object({
+        dx: z.number().finite().min(-20000).max(20000),
+        dy: z.number().finite().min(-20000).max(20000),
+      }),
+      delta,
+      '悬浮窗移动',
+    );
+    return deps.hud.moveBy(parsed.dx, parsed.dy);
   });
 
   handle(IPC.hotkeysGet, () => deps.hotkeys.getView());

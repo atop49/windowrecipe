@@ -39,6 +39,23 @@ export const stepContextSchema = z
     lastClickTs: z.number().int().nonnegative().optional(),
     lastClickX: finite.optional(),
     lastClickY: finite.optional(),
+    /** 操作发生前的画面（后帧为 screenshotPath）；由录制器尽力采集，缺失不影响步骤成立。 */
+    beforeScreenshotPath: z.string().max(400).nullable().optional(),
+    beforeImageWidth: z.number().int().positive().nullable().optional(),
+    beforeImageHeight: z.number().int().positive().nullable().optional(),
+    /** 拖拽起止点（物理屏幕像素）与 DIP 距离。 */
+    dragFrom: z.object({ x: finite, y: finite }).nullable().optional(),
+    dragTo: z.object({ x: finite, y: finite }).nullable().optional(),
+    dragDistanceDip: finite.nonnegative().optional(),
+    /** 滚动方向与累计滚动量（方向按页面内容移动方向理解：down 表示向下浏览）。 */
+    scrollDirection: z.enum(['up', 'down', 'left', 'right']).nullable().optional(),
+    scrollSteps: z.number().int().nonnegative().optional(),
+    /** 独立按键段。 */
+    keyNames: z.array(z.string().max(24)).max(20).optional(),
+    keyCount: z.number().int().nonnegative().optional(),
+    /** 动作之前的前台窗口标题（由点击/输入引起的窗口变化并入本步骤，不另成一步）。 */
+    previousWindowTitle: z.string().max(300).nullable().optional(),
+    targetKind: z.string().max(60).nullable().optional(),
   })
   .strict();
 

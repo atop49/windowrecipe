@@ -7,7 +7,17 @@ import type { AnnotationJson } from './annotation';
 import type { RichTextDoc } from './richText';
 import type { StepContext } from './context';
 
-export const actionTypeSchema = z.enum(['click', 'input', 'window_switch', 'shortcut', 'manual']);
+export const actionTypeSchema = z.enum([
+  'click',
+  'right_click',
+  'drag',
+  'scroll',
+  'key',
+  'input',
+  'window_switch',
+  'shortcut',
+  'manual',
+]);
 export const workflowStateSchema = z.enum(['ai_draft', 'edited', 'confirmed']);
 export const aiStateSchema = z.enum(['none', 'generating', 'applied', 'fallback']);
 export const textSourceSchema = z.enum(['template', 'ai', 'manual']);

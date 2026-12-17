@@ -347,6 +347,41 @@ try {
   await shot('export-03-export-done.png');
   await closeDialog();
 
+  phase('导出记录独立页面');
+  await page.locator('aside.sidebar a').filter({ hasText: '导出记录' }).click();
+  await until(transcript, (text) => text.includes('所有导出成品都在这里'), '导出记录独立页面');
+  const historyRows = page.locator('.exports-list .export-row:not(.export-row-head)');
+  await until(
+    () => historyRows.count(),
+    (count) => count === 3,
+    '导出记录页展示三条完成记录',
+  );
+  const historyText = await transcript();
+  const historyFileNames = [
+    path.basename(pdfJob.filePath),
+    path.basename(jobs.find((job) => job.format === 'html').filePath),
+    path.basename(jobs.find((job) => job.format === 'md').filePath),
+  ];
+  check(
+    historyText.includes('配置 Python 开发环境') &&
+      historyText.includes('已完成') &&
+      historyFileNames.every((name) => historyText.includes(name)),
+    '导出记录页展示教程名、完成状态与各格式产物文件名',
+  );
+  check(
+    (await historyRows.first().getByRole('button', { name: '定位文件' }).count()) === 1 &&
+      (await historyRows.first().getByRole('button', { name: '打开教程' }).count()) === 1,
+    '导出记录页提供定位文件与打开教程操作',
+  );
+  await shot('export-04-exports-page.png');
+  await historyRows.first().getByRole('button', { name: '打开教程' }).click();
+  await until(transcript, (text) => text.includes('预检与导出'), '从导出记录打开教程');
+  check(
+    page.url().includes(`#/editor/${id}`) &&
+      (await page.locator('.ed2-title-input').inputValue()) === '配置 Python 开发环境',
+    '从导出记录可打开对应教程',
+  );
+
   phase('指纹过期拦截');
   const pre = await call('export.precheck', id, 'html');
   check(pre.blocked === false && typeof pre.fingerprint === 'string', '预检返回可用的指纹');

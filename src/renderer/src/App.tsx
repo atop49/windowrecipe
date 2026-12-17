@@ -1,21 +1,38 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, Keyboard, Library, Play, Trash2, X } from 'lucide-react';
+import { AlertCircle, FolderDown, Library, Play, Settings, Sparkles, Trash2, X } from 'lucide-react';
 import type { AppInfo, RecordingState } from '@shared/types';
-import { api, errorText, unwrap } from './api';
+import { api } from './api';
 import { EditorPage } from './components/EditorPage';
 import { LibraryPage } from './components/LibraryPage';
 import { RecordingHud } from './components/RecordingHud';
 import { SettingsPage } from './components/SettingsPage';
 import { BakePage } from './components/BakePage';
-import { Spinner } from './components/Bits';
+import { StartRecordingPage } from './components/StartRecordingPage';
+import { ExportsPage } from './components/ExportsPage';
+
+const NAV_ITEMS = [
+  { to: '/', label: '教程库', icon: Library, end: true },
+  { to: '/record', label: '开始录制', icon: Play, end: false },
+  { to: '/ai', label: 'AI 助手', icon: Sparkles, end: false },
+  { to: '/exports', label: '导出记录', icon: FolderDown, end: false },
+  { to: '/trash', label: '回收站', icon: Trash2, end: false },
+] as const;
+
+const PAGE_TITLES: Array<[string, string]> = [
+  ['/editor', '教程编辑'],
+  ['/trash', '回收站'],
+  ['/settings', '设置'],
+  ['/record', '开始录制'],
+  ['/ai', 'AI 助手'],
+  ['/exports', '导出记录'],
+];
 
 function Shell(): ReactNode {
   const location = useLocation();
   const navigate = useNavigate();
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [recState, setRecState] = useState<RecordingState | null>(null);
-  const [starting, setStarting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const finishedRef = useRef<string | null>(null);
 
@@ -57,29 +74,8 @@ function Shell(): ReactNode {
     };
   }, [navigate]);
 
-  const startRecording = async (): Promise<void> => {
-    if (starting) return;
-    setStarting(true);
-    setActionError(null);
-    try {
-      setRecState(await unwrap(api.recording.start()));
-    } catch (err) {
-      setActionError(errorText(err, '无法开始录制。'));
-    } finally {
-      setStarting(false);
-    }
-  };
-
-  const pageTitle = location.pathname.startsWith('/editor')
-    ? '教程编辑'
-    : location.pathname === '/trash'
-      ? '回收站'
-      : location.pathname === '/settings'
-        ? '快捷键与录制'
-        : '教程库';
-
+  const pageTitle = PAGE_TITLES.find(([prefix]) => location.pathname.startsWith(prefix))?.[1] ?? '教程库';
   const recording = recState?.status === 'recording' || recState?.status === 'paused';
-  const paused = recState?.status === 'paused';
 
   return (
     <div className="app-shell">
@@ -95,31 +91,29 @@ function Shell(): ReactNode {
         </div>
 
         <nav className="side-nav" aria-label="主导航">
-          <NavLink to="/" end className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
-            <Library size={18} aria-hidden="true" />
-            <span>教程库</span>
-          </NavLink>
-          <NavLink to="/trash" className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
-            <Trash2 size={18} aria-hidden="true" />
-            <span>回收站</span>
-          </NavLink>
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
+              >
+                <Icon size={18} aria-hidden="true" />
+                <span>{item.label}</span>
+                {item.to === '/record' && recording ? (
+                  <span className="nav-live" aria-label="正在录制" />
+                ) : null}
+              </NavLink>
+            );
+          })}
+          <div className="nav-divider" />
           <NavLink to="/settings" className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
-            <Keyboard size={18} aria-hidden="true" />
-            <span>快捷键</span>
+            <Settings size={18} aria-hidden="true" />
+            <span>设置</span>
           </NavLink>
         </nav>
-
-        <div className="side-note">
-          <span className="side-note-title">录制你的操作</span>
-          <div className="kbd-row">
-            <kbd>Ctrl</kbd>
-            <span>+</span>
-            <kbd>Alt</kbd>
-            <span>+</span>
-            <kbd>R</kbd>
-          </div>
-          <p>开始或停止录制。录制时窗口会隐藏，点击自动截图并生成步骤。</p>
-        </div>
 
         <div className="side-foot">
           <span className="local-dot" aria-hidden="true" />
@@ -143,22 +137,6 @@ function Shell(): ReactNode {
                 </button>
               </div>
             ) : null}
-            <span className="topbar-hint">录制不截图 HUD，只采集点击、输入段与窗口切换</span>
-            <button
-              type="button"
-              className={`btn primary record-btn${recording ? ' is-recording' : ''}`}
-              disabled={recording || starting}
-              onClick={() => void startRecording()}
-            >
-              {starting ? (
-                <Spinner size={15} />
-              ) : recording ? (
-                <span className={`rec-dot${paused ? ' is-paused' : ''}`} aria-hidden="true" />
-              ) : (
-                <Play size={15} aria-hidden="true" />
-              )}
-              {recording ? (paused ? '录制已暂停' : '正在录制') : starting ? '正在启动…' : '开始录制'}
-            </button>
           </div>
         </header>
         <div className="page-scroll">
@@ -177,6 +155,9 @@ export default function App(): ReactNode {
       <Route element={<Shell />}>
         <Route path="/" element={<LibraryPage mode="library" />} />
         <Route path="/trash" element={<LibraryPage mode="trash" />} />
+        <Route path="/record" element={<StartRecordingPage />} />
+        <Route path="/ai" element={<SettingsPage mode="ai" />} />
+        <Route path="/exports" element={<ExportsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/editor/:id" element={<EditorPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

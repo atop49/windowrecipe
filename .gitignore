@@ -1,4 +1,4 @@
-node_modules/
+﻿node_modules/
 out/
 dist/
 release/
@@ -9,3 +9,4 @@ Thumbs.db
 tests/e2e-artifacts/
 tests/unit/.tmp/
 _work/
+!docs/evidence/**/*.log

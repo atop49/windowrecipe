@@ -35,13 +35,28 @@ import { ElectronBaker, ElectronPdfRenderer } from './services/export/electronEx
 import { SettingsStore } from './settings';
 import { registerIpc } from './ipc';
 import { APP_ID, APP_NAME, DEFAULT_HOTKEYS, type HotkeyAction } from '../shared/constants';
-import { IPC, type AppInfo, type HotkeysView, type RecordingState } from '../shared/types';
+import {
+  defaultRecordingPreferences,
+  IPC,
+  type AppInfo,
+  type HotkeysView,
+  type RecordingPreferences,
+  type RecordingState,
+} from '../shared/types';
 import { comboFromAccelerator } from './recording/keys';
 import { AppError, toAppError } from '../shared/errors';
 
 const ASSET_SCHEME = 'wr-asset';
-const HUD_WIDTH = 460;
-const HUD_HEIGHT = 86;
+const HUD_COLLAPSED_WIDTH = 176;
+const HUD_COLLAPSED_HEIGHT = 40;
+const HUD_EXPANDED_WIDTH = 560;
+const HUD_EXPANDED_HEIGHT = 92;
+const HUD_MARGIN = 16;
+
+interface StoredHudPosition {
+  x: number;
+  y: number;
+}
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -72,6 +87,11 @@ let exportService: ExportService | null = null;
 let lastAutoAiTutorialId: string | null = null;
 let recordingUiActive = false;
 let isQuitting = false;
+let settingsStore: SettingsStore | null = null;
+let recordingPreferences: RecordingPreferences = defaultRecordingPreferences();
+let hudPosition: StoredHudPosition | null = null;
+let hudAdjusting = false;
+let hudSaveTimer: NodeJS.Timeout | null = null;
 
 function resourcesRoot(): string {
   // 打包后 extraResources 把 resources/ 平铺到 process.resourcesPath；开发时位于项目根目录。
@@ -168,11 +188,11 @@ function registerAssetProtocol(paths: DataPaths): void {
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1360,
-    height: 880,
-    minWidth: 1100,
-    minHeight: 720,
+    height: 860,
+    minWidth: 1024,
+    minHeight: 680,
     show: false,
-    backgroundColor: '#F7F5EF',
+    backgroundColor: '#FFFFFF',
     title: APP_NAME,
     icon: join(resourcesRoot(), 'icon.png'),
     autoHideMenuBar: true,
@@ -189,6 +209,10 @@ function createMainWindow(): BrowserWindow {
   win.once('ready-to-show', () => {
     if (!recordingUiActive) win.show();
   });
+  win.on('show', () => updateOwnRects());
+  win.on('hide', () => updateOwnRects());
+  win.on('move', () => updateOwnRects());
+  win.on('resize', () => updateOwnRects());
   win.on('close', (event) => {
     if (!isQuitting) {
       event.preventDefault();
@@ -204,18 +228,21 @@ function createMainWindow(): BrowserWindow {
 
 function createHudWindow(): BrowserWindow {
   const win = new BrowserWindow({
-    width: HUD_WIDTH,
-    height: HUD_HEIGHT,
+    width: HUD_COLLAPSED_WIDTH,
+    height: HUD_COLLAPSED_HEIGHT,
     show: false,
     frame: false,
-    transparent: false,
-    backgroundColor: '#102D29',
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: false,
     alwaysOnTop: true,
     skipTaskbar: true,
+    focusable: false,
     resizable: false,
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
+    acceptFirstMouse: true,
     title: `${APP_NAME} 录制控制`,
     icon: join(resourcesRoot(), 'icon.png'),
     webPreferences: {
@@ -230,7 +257,7 @@ function createHudWindow(): BrowserWindow {
   hardenContents(win);
   // 录制 HUD 不进入截图：Windows 上使用 WDA_EXCLUDEFROMCAPTURE，desktopCapturer 会跳过该窗口。
   win.setContentProtection(true);
-  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setAlwaysOnTop(true, 'floating');
   win.on('close', (event) => {
     if (!isQuitting) {
       event.preventDefault();
@@ -240,16 +267,121 @@ function createHudWindow(): BrowserWindow {
   win.on('closed', () => {
     hudWindow = null;
   });
+  win.on('moved', () => {
+    if (hudAdjusting) return;
+    const [x, y] = win.getPosition();
+    scheduleHudPositionSave(x, y);
+    updateOwnRects();
+  });
   void loadRenderer(win, '/hud');
   return win;
 }
 
+function clampHudBounds(x: number, y: number, width: number, height: number): StoredHudPosition {
+  const display = screen.getDisplayNearestPoint({ x: x + width / 2, y: y + Math.min(height, 40) / 2 });
+  const area = display.workArea;
+  return {
+    x: Math.round(Math.min(Math.max(x, area.x), Math.max(area.x, area.x + area.width - width))),
+    y: Math.round(Math.min(Math.max(y, area.y), Math.max(area.y, area.y + area.height - height))),
+  };
+}
+
+function scheduleHudPositionSave(x: number, y: number): void {
+  hudPosition = { x, y };
+  if (hudSaveTimer) clearTimeout(hudSaveTimer);
+  hudSaveTimer = setTimeout(() => {
+    hudSaveTimer = null;
+    if (!settingsStore || !hudPosition) return;
+    try {
+      const current = settingsStore.get().extra;
+      settingsStore.update({ extra: { ...current, hudPosition: hudPosition } });
+    } catch (error) {
+      console.error('[WindowRecipe] failed to save HUD position:', error);
+    }
+  }, 350);
+}
+
+/** 录制开始时把 HUD 复位到收起状态并放到记忆位置（默认主屏右上角）。 */
 function positionHud(): void {
   if (!hudWindow) return;
   const area = screen.getPrimaryDisplay().workArea;
-  const x = Math.round(area.x + (area.width - HUD_WIDTH) / 2);
-  const y = Math.round(area.y + area.height - HUD_HEIGHT - 26);
-  hudWindow.setPosition(x, y, false);
+  const stored = hudPosition ?? {
+    x: area.x + area.width - HUD_COLLAPSED_WIDTH - HUD_MARGIN,
+    y: area.y + HUD_MARGIN,
+  };
+  const safe = clampHudBounds(stored.x, stored.y, HUD_COLLAPSED_WIDTH, HUD_COLLAPSED_HEIGHT);
+  hudAdjusting = true;
+  try {
+    hudWindow.setBounds({
+      x: safe.x,
+      y: safe.y,
+      width: HUD_COLLAPSED_WIDTH,
+      height: HUD_COLLAPSED_HEIGHT,
+    });
+  } finally {
+    hudAdjusting = false;
+  }
+  updateOwnRects();
+}
+
+/** HUD 展开/收起：保持右边缘与顶部不动，并夹在所在显示器工作区内。 */
+function setHudExpanded(expanded: boolean): { expanded: boolean } {
+  if (!hudWindow || hudWindow.isDestroyed()) return { expanded: false };
+  const [oldX, oldY] = hudWindow.getPosition();
+  const [oldWidth] = hudWindow.getSize();
+  const width = expanded ? HUD_EXPANDED_WIDTH : HUD_COLLAPSED_WIDTH;
+  const height = expanded ? HUD_EXPANDED_HEIGHT : HUD_COLLAPSED_HEIGHT;
+  const anchored = clampHudBounds(oldX + oldWidth - width, oldY, width, height);
+  hudAdjusting = true;
+  try {
+    hudWindow.setBounds({ x: anchored.x, y: anchored.y, width, height });
+  } finally {
+    hudAdjusting = false;
+  }
+  if (!expanded) scheduleHudPositionSave(anchored.x, anchored.y);
+  updateOwnRects();
+  return { expanded };
+}
+
+/** 渲染层通过指针事件驱动悬浮窗移动（不依赖可聚焦窗口的拖拽热区）。 */
+function moveHudBy(dx: number, dy: number): { x: number; y: number } {
+  if (!hudWindow || hudWindow.isDestroyed()) return hudPosition ?? { x: 0, y: 0 };
+  const bounds = hudWindow.getBounds();
+  const next = clampHudBounds(
+    bounds.x + Math.round(dx),
+    bounds.y + Math.round(dy),
+    bounds.width,
+    bounds.height,
+  );
+  if (next.x !== bounds.x || next.y !== bounds.y) {
+    hudAdjusting = true;
+    try {
+      hudWindow.setBounds({ x: next.x, y: next.y, width: bounds.width, height: bounds.height });
+    } finally {
+      hudAdjusting = false;
+    }
+  }
+  scheduleHudPositionSave(next.x, next.y);
+  updateOwnRects();
+  return next;
+}
+
+/** 把主窗与 HUD 的可见窗口矩形（物理像素）上报给控制器，从源头过滤对自有界面的点击。 */
+function updateOwnRects(): void {
+  if (!controller) return;
+  const rects: Array<{ x: number; y: number; width: number; height: number }> = [];
+  for (const win of [mainWindow, hudWindow]) {
+    if (!win || win.isDestroyed() || !win.isVisible()) continue;
+    const bounds = win.getBounds();
+    const scale = screen.getDisplayMatching(bounds).scaleFactor || 1;
+    rects.push({
+      x: Math.floor(bounds.x * scale),
+      y: Math.floor(bounds.y * scale),
+      width: Math.ceil(bounds.width * scale),
+      height: Math.ceil(bounds.height * scale),
+    });
+  }
+  controller.setOwnWindowRects(rects);
 }
 
 function showMainWindow(): void {
@@ -298,13 +430,15 @@ function handleStateChange(state: RecordingState): void {
       positionHud();
       if (hudWindow) {
         hudWindow.showInactive();
-        hudWindow.setAlwaysOnTop(true, 'screen-saver');
+        hudWindow.setAlwaysOnTop(true, 'floating');
       }
+      updateOwnRects();
     }
   } else if (recordingUiActive) {
     recordingUiActive = false;
     hudWindow?.hide();
     showMainWindow();
+    updateOwnRects();
   }
 }
 
@@ -476,6 +610,23 @@ async function bootstrap(): Promise<void> {
   const tutorials = new TutorialService(tutorialRepo, stepRepo, paths);
 
   const settings = new SettingsStore(join(paths.userDataDir, 'settings.json'));
+  settingsStore = settings;
+  const savedExtra = settings.get().extra;
+  const savedPrefs = savedExtra.recording as Partial<RecordingPreferences> | undefined;
+  recordingPreferences = {
+    captureMode: savedPrefs?.captureMode === 'brief' ? 'brief' : 'detailed',
+    captureBeforeFrame: savedPrefs?.captureBeforeFrame !== false,
+  };
+  const savedHudPos = savedExtra.hudPosition as Partial<StoredHudPosition> | undefined;
+  if (
+    savedHudPos &&
+    typeof savedHudPos.x === 'number' &&
+    typeof savedHudPos.y === 'number' &&
+    Number.isFinite(savedHudPos.x) &&
+    Number.isFinite(savedHudPos.y)
+  ) {
+    hudPosition = { x: Math.round(savedHudPos.x), y: Math.round(savedHudPos.y) };
+  }
   const aiRuns = new AiRunRepository(db);
   const aiClient = new AiClient();
   const aiSettings = new AiSettingsService(settings, aiClient);
@@ -526,13 +677,18 @@ async function bootstrap(): Promise<void> {
     steps: stepRepo,
     sessions: sessionRepo,
     onStateChange: handleStateChange,
+    ownProcessId: process.pid,
+    captureMode: recordingPreferences.captureMode,
     ignoredShortcuts: Object.values(initialAccelerators).map((accelerator) =>
       comboFromAccelerator(accelerator),
     ),
   });
+  recordingController.setCaptureBeforeFrame(recordingPreferences.captureBeforeFrame);
   controller = recordingController;
   adapter.setInputSink({
-    onMouseDown: (event) => recordingController.handleClick(event),
+    onMouseDown: (event) => recordingController.handleMouseDown(event),
+    onMouseUp: (event) => recordingController.handleMouseUp(event),
+    onWheel: (event) => recordingController.handleWheel(event),
     onKeyDown: (event) => recordingController.handleKeyDown(event),
   });
 
@@ -555,10 +711,27 @@ async function bootstrap(): Promise<void> {
     aiSettings,
     aiRuns,
     export: exportService,
+    recordingPrefs: {
+      get: () => recordingPreferences,
+      update: (patch) => {
+        recordingPreferences = { ...recordingPreferences, ...patch };
+        controller?.setCaptureMode(recordingPreferences.captureMode);
+        controller?.setCaptureBeforeFrame(recordingPreferences.captureBeforeFrame);
+        if (settingsStore) {
+          const extra = settingsStore.get().extra;
+          settingsStore.update({ extra: { ...extra, recording: recordingPreferences } });
+        }
+        return recordingPreferences;
+      },
+    },
+    hud: { setExpanded: setHudExpanded, moveBy: moveHudBy },
   });
 
   mainWindow = createMainWindow();
   hudWindow = createHudWindow();
+  hudWindow.on('show', () => updateOwnRects());
+  hudWindow.on('hide', () => updateOwnRects());
+  hudWindow.on('resize', () => updateOwnRects());
   createTray();
   hotkeyService.registerAll();
   controller.setIgnoredShortcuts(

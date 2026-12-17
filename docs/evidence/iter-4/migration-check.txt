@@ -1,0 +1,14 @@
+﻿WindowRecipe v4 数据迁移保护验证（2026-12-17，隔离副本）
+
+操作：
+1. 未启动/未改写真实 %APPDATA%\windowrecipe；将其完整复制到忽略目录 _work/userdata-migration-check。
+2. 以 WR_USER_DATA_DIR 指向该副本启动安装版 WindowRecipe.exe（C:\Users\王骐\AppData\Local\Programs\WindowRecipe\WindowRecipe.exe）。
+3. 经 preload 调用 window.windowRecipe.tutorials.list({ view: 'library', filter: 'all', query: '' })。
+
+结果：
+- tutorials.ok = true，count = 4
+- 标题：批量重命名实验报告 | 配置 Python 开发环境 | 录制教程 · 2026-12-17 21:13 | 录制教程 · 2026-12-17 18:30
+- 副本 SQLite：PRAGMA user_version = 4；steps 表 DDL 含 right_click（v4 重建步骤表约束）。
+- 真实 %APPDATA%\windowrecipe 未被该验证修改；当前安装版也未用默认数据目录启动过。
+
+限制：这是对真实旧版用户数据副本的迁移升级冒烟；不是全新 Windows 账户/VM 验收。

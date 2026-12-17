@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>WindowRecipe 录制目标</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #f8f9fc;
+        color: #131926;
+        font-family: 'Microsoft YaHei', sans-serif;
+      }
+      .wrap {
+        padding: 22px 30px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 4px;
+      }
+      p {
+        font-size: 13px;
+        color: #5c6576;
+        margin: 0 0 14px;
+      }
+      .toolbar {
+        display: flex;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      button {
+        height: 42px;
+        padding: 0 22px;
+        font-size: 15px;
+        border-radius: 8px;
+        border: 1px solid #c8cfdd;
+        background: #fff;
+        color: #131926;
+        cursor: pointer;
+      }
+      button.primary {
+        background: #131926;
+        color: #fff;
+        border-color: #131926;
+      }
+      #editor {
+        width: 100%;
+        height: 110px;
+        padding: 10px 14px;
+        font-size: 18px;
+        line-height: 1.7;
+        border: 2px solid #aab6d0;
+        border-radius: 10px;
+        background: #fff;
+        outline: none;
+      }
+      #editor:focus {
+        border-color: #4c64e8;
+      }
+      #scroller {
+        margin-top: 14px;
+        height: 168px;
+        overflow-y: auto;
+        padding: 4px 14px;
+        border: 1px solid #c8cfdd;
+        border-radius: 10px;
+        background: #fff;
+        font-size: 14px;
+        line-height: 26px;
+        outline: none;
+      }
+      #scroller div {
+        border-bottom: 1px solid #eef0f6;
+      }
+      #status {
+        margin-top: 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>WindowRecipe 录制目标窗口</h1>
+      <p>专用测试窗口：按钮、备注输入区、可滚动日志列表与空白区域；不会访问任何真实应用。</p>
+      <div class="toolbar">
+        <button id="btn-ok" class="primary" aria-label="确认保存">确认保存</button>
+        <button id="btn-cancel" aria-label="取消操作">取消操作</button>
+        <button id="btn-blank" aria-label="空白区域">空白区域</button>
+      </div>
+      <div id="editor" contenteditable="true" role="textbox" aria-label="备注输入区" spellcheck="false"></div>
+      <div id="scroller" role="list" aria-label="日志列表" tabindex="0"></div>
+      <p id="status">就绪 · 本地测试窗口</p>
+    </div>
+    <script>
+      const editor = document.getElementById('editor');
+      const scroller = document.getElementById('scroller');
+      for (let i = 1; i <= 30; i += 1) {
+        const row = document.createElement('div');
+        row.textContent = '日志条目 ' + String(i).padStart(2, '0') + ' · 用于验证滚轮采集与合并';
+        scroller.appendChild(row);
+      }
+      editor.addEventListener('input', () => {
+        document.getElementById('status').textContent = '备注长度 ' + editor.innerText.trim().length;
+      });
+      document.addEventListener('contextmenu', (event) => event.preventDefault());
+    </script>
+  </body>
+</html>

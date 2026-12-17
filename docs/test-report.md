@@ -1,6 +1,6 @@
-# WindowRecipe 测试报告（迭代一、迭代二、迭代三）
+# WindowRecipe 测试报告（迭代一、迭代二、迭代三、迭代四）
 
-> 阅读说明：§1–§10 是 2026-12-17 下午迭代一收尾时的事实记录，§11 是迭代二（编辑器、标注、AI 初稿、状态机）的验证记录，均保持原文不回改；**迭代三（导出前确定性预检、PDF/HTML/Markdown 导出、降级确认、烘焙、导出历史）的验证结果与边界见 §12**。当前完成度以 §12 与 `README.md`、`docs/iterations/iter-3.md` 为准；更早两轮的未完成项继续保留在对应小节，不因后续迭代而视为已完成。
+> 阅读说明：§1–§10 是 2026-12-17 下午迭代一收尾时的事实记录，§11 是迭代二（编辑器、标注、AI 初稿、状态机）的验证记录，均保持原文不回改；迭代三（导出前确定性预检、PDF/HTML/Markdown 导出、降级确认、烘焙、导出历史）的验证结果与边界见 §12；**迭代四（录制采集增强、前后双帧、界面重构、新主题、安装版验收）的验证结果、纠正与边界见 §13**。当前完成度以 §13、`README.md` 与 `docs/iterations/iter-4-recording-ui.md` 为准；较早轮次中“未覆盖安装”等历史陈述是当时事实，本轮覆盖安装与验证结果以 §13 为准，其余未完成项（人工口述彩排、视频、全新 Windows 账户/VM、真实外部 AI 等）继续保留。
 
 - 项目：WindowRecipe 桌面操作捕获与 AI 图文教程制作工具
 - 测试日期：2026-12-17
@@ -257,3 +257,53 @@ npm run package
   `$env:WR_REHEARSAL_EXE="D:\个人作品\windowrecipe\release\win-unpacked\WindowRecipe.exe"; $env:WR_REHEARSAL_ALT_HOTKEYS="1"; $env:WR_REHEARSAL_PORT="9338"; $env:WR_REHEARSAL_EVID="docs/evidence/iter-3/rehearsal"; npm run test:rehearsal`
 - 示例导出产物（开发版样本，含修复后的 Markdown）：`docs/evidence/iter-3/examples/`（PDF 973,481 B、HTML 1,634,452 B、MD 1,916 B 及其 `.assets/` 8 张 PNG）。
 - 打包版导出 E2E 证据摘要：`docs/evidence/iter-3/packaged-export/export-last-run.json`（38 passed、`packaged:true`、exports：`exp_2mxf0by3x854` PDF 973,483 B、`exp_et7geg64enfg` MD 1,932 B、`exp_6qfb4awrrh62` HTML 1,634,452 B）。
+
+## 13. 迭代四：录制增强与界面重构（2026-12-17 21:45–22:50）
+
+### 13.1 范围与实现
+
+按用户实测反馈与确认（四项：录制常用操作都采集并提供详细/精简开关；操作前+操作后双帧、默认操作后并可切换；侧栏改为教程库/开始录制/AI 助手/导出记录/回收站+设置，导出记录保留独立模块；品牌改 `#131926` 深蓝黑+白主调）完成：
+
+- **录制采集**：新增右键点击、拖拽、滚轮合并、导航按键段、独立窗口切换；保留左键点击合并、输入段附着、快捷键与密码保护；由点击触发的窗口切换并入上下文，过滤 WindowRecipe 自身窗口（主窗/悬浮窗）上的点击；HUD 改为非聚焦胶囊（默认收起、悬停展开、拖动并记忆位置、防捕获保护、不进入截图/步骤）；截图采用“操作前立即预留 + 操作后界面稳定探测（上限约 1.2 s）”双帧；扩展键码与滚轮方向映射补齐；`uiohook` 输入监听改为 `InputSink` 回调。数据库迁移 v4 `actions_pointer_scroll_key` 重建步骤与历史表以允许新动作类型并保留 `confirmed_at` 等字段；最新迁移序列为 v1 初始、v2 `step_confirmed_at`、v3 `export_jobs_cancelled`、v4 `actions_pointer_scroll_key`。
+- **界面**：`App.tsx` 六入口侧栏；`LibraryPage` 精简首页（醒目开始录制/加载示例/AI 状态）；新增 `StartRecordingPage`（详细/精简模式、保留操作前帧、开始按钮）；`SettingsPage` 支持 `ai` 模式独立渲染 AI 助手页、快捷键留在设置；新增 `ExportsPage`（独立历史、定位文件、打开教程）；`RecordingHud` 收起/展开重写；`EditorPage` 截图区新增操作前/后帧切换；新增 `theme.css` 以深蓝黑 + 白为主色、冷蓝/紫/琥珀/红/绿为功能色的主题。
+- **测试基础设施**：新增 `tests/e2e/run-e2e-recording.mjs`、自建 WPF 靶机 `tests/e2e/fixtures/recording-v2-target/`、`tests/e2e/tools/OsInput.cs`（原生鼠标/键盘/滚轮回放与前台窗口聚焦辅助）；`run-e2e.mjs` 导航更新为“设置”；`run-e2e-export.mjs` 增加“导出记录独立页”阶段；`m1.mjs` 适配收起式 HUD 与自动收起；`package.json` 增加 `test:e2e:recording` 脚本；录制单测 20→28 项。
+
+### 13.2 验证结果（最终代码，Prettier 格式化后）
+
+| 验证项                                                     | 结果                                                                                                                                      | 证据                                                                                                                              |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`（Vitest）                                       | **105 项全部通过 / 7 个文件**（shared 19、iteration2 规则 17、aiClient 11、db 7、recording 28、export 规则 15、export 服务 8）             | `docs/evidence/iter-4/logs/verify-final.log`                                                                                      |
+| `npm run verify` / `npm run format:check`                  | 通过（typecheck、lint、105 单测、electron-vite 生产构建、UIA 助手编译、格式检查）                                                           | 同上及本地 `format:check` 输出                                                                                                    |
+| 主 E2E `npm run test:e2e`（开发版）                        | **42/42 断言通过**                                                                                                                        | `docs/evidence/iter-4/logs/main-dev-e2e.log`                                                                                      |
+| AI E2E `npm run test:e2e:ai`（开发版）                     | **25/25 断言通过**                                                                                                                        | `docs/evidence/iter-4/logs/ai-dev-e2e.log`                                                                                        |
+| 录制增强 E2E `npm run test:e2e:recording`                  | 开发版 **35/35**；`win-unpacked` 打包版 **35/35**；覆盖安装后的安装版 **35/35**                                                            | `docs/evidence/iter-4/logs/recording-{dev,packaged,installed}-e2e.log`                                                           |
+| 导出 E2E `npm run test:e2e:export`                         | 开发版 **41/41**；打包版 **41/41**；安装版 **41/41**（新增导出记录独立页/打开教程阶段）                                                    | `docs/evidence/iter-4/logs/export-{dev,packaged,installed}-e2e.log`                                                              |
+| 彩排 `npm run test:rehearsal`                              | 开发版 **42/42**（34,594 ms）；`win-unpacked` **42/42**（33,252 ms）；安装版 **42/42**（31,897 ms）                                       | `docs/evidence/iter-4/rehearsal/{packaged,installed}-rehearsal-result.json`、`docs/evidence/iter-4/logs/rehearsal-{packaged,installed}.log` |
+
+录制增强 E2E 的 35 项断言覆盖（实际名称可读 `recording-dev-e2e.log`）：靶机前台；开始录制后主窗隐藏；HUD 收起约 176×40、右上角、不可获取焦点、收起时不渲染操作按钮；悬停展开显示“补一步/暂停/停止”且不抢焦点；点击 HUD “补一步”只新增 1 个手动步骤且不改变前台窗口；移出约 2 秒自动收起；HUD 拖动到新位置并持久化、再拖回；第二测试窗口独立切到前台；HUD 启用防捕获保护；HUD 暂停/继续/停止均不产生步骤（9→9）；详细模式 9 步类型为 `manual, click, click, right_click, drag, scroll, click, key, window_switch`；输入 `abc` 附着到点击、两次 PageDown 合并为一步 key、4 次滚轮合并为一步 scroll（4 格）、拖动生成 drag 并记录距离 117、独立窗口切换标题正确；所有主截图与操作前帧落盘，普通操作记录操作前帧 7/9；输入步骤操作前/后画面不同；编辑器显示前后帧切换、操作前画面可加载（宽 2560）并可切回操作后；精简模式与关闭前帧偏好生效并恢复为详细/保留前帧。精简模式下“忽略导航键与滚轮”由单测覆盖。各版 E2E/彩排均 0 页面未捕获错误。
+
+彩排指标（真实热键 + 真实键鼠 + 隔离数据目录）：打包版热键（开始/暂停/继续/停止）38/29/38/42 ms，录制中内存均值 622.6 MB、CPU 原始均值 6.7%（32 逻辑核折算整机 0.2%）、空闲 693.8 MB；安装版 34/23/25/36 ms，内存均值 621.6 MB、CPU 原始 27.7%（整机 0.9%）、空闲 687 MB。两次彩排均为 42/42 断言通过，录制教程含 3 个操作步骤（3 连点合并 click、输入 `hello world` 附着 click、manual 补录），截图文件真实存在且非空，返回教程库后停留 2 秒不被拉回编辑器，回收站移入/恢复/彻底删除通过。
+
+### 13.3 打包、覆盖安装与真实数据迁移保护
+
+- `npm run package` 通过（build + 编译 UIA + NSIS）。最终安装包 `release/WindowRecipe-1.0.0-x64-setup.exe`：**128,674,795 字节**，2026-12-17 22:39:57 生成，SHA-256 `D1BDC7D9EF680E090DDED1D3F74ADB06FBF521F7A9518A069430C02128EE4A7A`；`release/win-unpacked/WindowRecipe.exe` 文件版本 1.0.0；打包版与仓库的 `resources/UiaHelper.exe` SHA-256 一致（`6E508B200131DFF1B1E12D4EC7E3CBE3EFB6DE3B8787F08E9F5F573A178D43EA`）。打包日志见 `docs/evidence/iter-4/logs/package-final.log`。
+- **覆盖安装成功**：先关闭用户旧安装版实例（5 个进程，不删数据），再 `/S` 静默安装新包到 `C:\Users\王骐\AppData\Local\Programs\WindowRecipe`，退出码 0；安装版 exe 与 UiaHelper 哈希与打包版一致。安装版上录制 E2E 35/35、导出 E2E 41/41、彩排 42/42 全部通过。§12.4/旧 README 中“迭代三新包未覆盖安装”是历史事实，本轮已覆盖安装为迭代四最终包。
+- **用户数据保护**：本轮没有用默认数据目录运行新版，也未读写/迁移用户真实 `%APPDATA%\windowrecipe`。把该目录完整复制到 `_work/userdata-migration-check` 后，以安装版 exe + `WR_USER_DATA_DIR` 指向副本启动：`windowRecipe.tutorials.list(...)` 返回 ok、4 个教程全部保留（标题同迁移前），副本 SQLite `PRAGMA user_version=4`，`steps` 表 DDL 含 `right_click`。详见 `docs/evidence/iter-4/migration-check.txt`。用户首次在默认目录打开新版时会执行同样的 v3→v4 迁移。
+- **界面与证据（只提交脱敏文件）**：应用界面截图 `docs/evidence/iter-4/ui/01-library-empty.png` 至 `08-hud-expanded.png`（新侧栏/首页/开始录制/AI 助手/导出记录空态/设置/HUD 收起与展开；截图为开发版隔离数据目录）；安装版导出对话框与有数据的导出记录页截图在 `docs/evidence/iter-4/exports/`。录制 E2E 的完整桌面截图包含用户桌面和个人内容，只保留在本地忽略目录 `_work/iter4-*/` 与 `tests/e2e-artifacts/`，**不进入公开仓库**；仓库只保留其断言日志与脱敏小图。
+
+### 13.4 取舍、偏差与仍待验证的边界
+
+1. **安装版验收范围**：安装版跑了录制 E2E、导出 E2E 与彩排；主 E2E、AI E2E 只在开发版跑过（代码相同且开发版与 `win-unpacked` 均通过 105 单测构建）。未做全新 Windows 账户/VM、第二台机器、卸载残留与 SmartScreen 弹窗目视验收。当前机器保留安装版，可直接体验。
+2. **新增采集能力的边界**：不采集鼠标移动/悬停、中键与侧键、OCR/自绘控件文字；密码框与不可读控件不保存明文；独立窗口切换需约 350 ms 检测/500 ms 停留，极短暂切换可能合并或忽略；滚轮/按键按时间窗口合并，具体阈值在 `src/shared/constants.ts`；操作前帧每个操作可能多一张截图，可在开始录制页关闭；操作后帧等待界面稳定上限约 1.2 s，持续动画下不保证像素级稳定。
+3. **HUD 取舍**：因非聚焦透明窗口上 CSS `-webkit-app-region` 拖动会抢焦点/不可靠，拖动通过 pointer 事件+IPC `hud:setBounds` 实现，需要按住胶囊拖动点；HUD 在全屏独占应用/多显示器/远程桌面下的可见性与鼠标悬停未逐一实测。防捕获保护和未出现在抽查截图中已验证，不保证所有第三方录屏/截图工具都同样行为。
+4. **精简模式**：E2E 仅验证偏好保存/恢复，精简模式录制行为（忽略导航键与滚轮）由单测覆盖；拖拽/右键在精简模式下的取舍以源码 `isActionEnabled`/控制器逻辑为准，未在 E2E 做完整精简实录。
+5. **迁移版本号纠正**：此前摘要和旧 README 曾写“迁移版本 3/迁移 v4 重建 export_jobs”等不一致说法；实际 `src/main/db/migrations.ts` 为上述 v1–v4。`export_jobs` 的最终表结构由 v3 迁移重建（含 cancelled 状态），v4 仅处理步骤动作类型/历史表重建，不改 AI/导出逻辑。真实默认数据只做副本冒烟，未在真实目录上实际启动新版。
+6. **未涉及/未复测**：真实外部 AI 供应商、多显示器/不同缩放（当前开发机单屏 150%）、长时录制稳定性与资源浸泡、崩溃/断电恢复、旧导出文件自动清理、超大教程/磁盘不足；录制采集扩展后的**第三方应用（Office/浏览器/IDE）控件名可读性与描述质量**未做系统走查，读不到名称时仍回落到“目标区域/控件”类通用描述。3 分钟演示视频、5 分钟人工口述彩排、最终五件套文档定稿仍未完成。
+7. **测试事故与恢复**：一次彩排输出误写到 `docs/evidence/iter-1/rehearsal`，已 `git restore` 恢复历史证据；此后本轮证据只写入 `docs/evidence/iter-4/` 与忽略目录。测试从未使用用户已打开的窗口作为靶机。
+
+### 13.5 复现命令与证据索引
+
+- 常规：`npm run verify`、`npm test`、`npm run format:check`、`npm run test:e2e`、`npm run test:e2e:ai`、`npm run test:e2e:recording`、`npm run test:e2e:export`（均需先构建；`test:e2e:recording` 会编译并启动自建 WPF 靶机，需 Windows PowerShell/.NET Framework csc；所有 E2E 使用临时数据目录）。
+- 打包版：`$env:WR_E2E_EXE="D:\个人作品\windowrecipe\release\win-unpacked\WindowRecipe.exe"; npm run test:e2e:recording`（导出 E2E 同样支持 `WR_E2E_EXE` 与 `WR_E2E_OUT`）；`$env:WR_REHEARSAL_EXE="...release\win-unpacked\WindowRecipe.exe"; $env:WR_REHEARSAL_ALT_HOTKEYS="1"; npm run test:rehearsal`。
+- 安装版：把 `WR_E2E_EXE`/`WR_REHEARSAL_EXE` 指向 `C:\Users\<用户名>\AppData\Local\Programs\WindowRecipe\WindowRecipe.exe`，并把 `WR_E2E_OUT`/`WR_REHEARSAL_EVID` 指向独立输出目录（不要指向 `docs/evidence/iter-1/`）。
+- 证据目录：`docs/evidence/iter-4/`（`ui/` 应用截图 8 张、`exports/` 安装版导出对话框与导出记录页、`rehearsal/` 打包版与安装版结果 JSON、`logs/` 各 E2E/彩排/verify/package 日志、`migration-check.txt`）；更完整的实现说明见 `docs/iterations/iter-4-recording-ui.md`。

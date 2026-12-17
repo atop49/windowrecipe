@@ -511,7 +511,7 @@ try {
   );
 
   phase('快捷键设置与冲突保护');
-  await clickNav(page, '快捷键');
+  await clickNav(page, '设置');
   await until(
     () => bodyText(page),
     (t) => t.includes('全局快捷键'),
