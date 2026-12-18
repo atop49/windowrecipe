@@ -130,3 +130,12 @@ npm run test:rehearsal
 - 全新 Windows 测试账户/虚拟机或第二台机器验收；真实外部 AI 供应商验收。
 - 多显示器/不同缩放、长时录制稳定性、真实密码框遮罩、崩溃恢复；新增采集类型在第三方应用（Office、浏览器、IDE）中的控件名可读性与描述质量需继续实机打磨（名称读不到时仍回落为“目标区域/控件”类通用描述）。
 - 本轮改动已提交并打附注标签 `iter-4-recording-ui` 推送至 `origin/main`（见 README 与 Git 历史）。
+
+
+## 8. 2026-12-18 补充：品牌图标更新与重新打包
+
+- 用户反馈旧图标仍是墨绿色底，与新品牌色不一致。按迭代四深蓝黑/白主题重绘：`resources/icon.png` 改为 512×512 深蓝黑 `#131926` 渐变底（`#212F52 → #131926 → #0A0E18`）+ 右上靛蓝光晕 + 白色圆头 W + 蓝紫色录制点 `#6884FF`；`tray.png`（32×32）与 `tray@1.5x.png`（48×48）使用加粗 W 与小边距版本，深浅任务栏下均可辨认，不再使用旧墨绿色与橙色。
+- 新资源 SHA-256：`icon.png` `A7D0F472A083344E15D9A8464833634E24D2FFD2BA0F3012B06287CBE5FB494C`（68,580 字节）、`tray.png` `69FA05084FB5CCFD530E5E4272886706ABD55D8DC4300C2F49EFC3D51121CC62`（2,195 字节）、`tray@1.5x.png` `4880489AB51D915C75B7187C28F91EB4282F9D3184A05343937BD84A6760F697`（3,552 字节）。设计预览、安装版 exe 提取图标与说明见 `docs/evidence/iter-4/icon/README.md`。
+- 重新执行 `npm run package`（日志 `docs/evidence/iter-4/logs/icon-repackage-20261218.log`）：成功生成**新安装包** `release/WindowRecipe-1.0.0-x64-setup.exe`，**128,817,153 字节**，生成于 **2026-12-18 20:06:49**（本地），SHA-256 **`9A564FED372034844E4BFE6F9E52E71A707812F39314D99EA5E1C1F03BEEB8A5`**。`resources/UiaHelper.exe` 随构建重新编译，哈希变为 `24C3D78D0ED53BDC3820A010EB3FCB7345719EF89985597FC24E8A8A1BE82036`（11,264 字节，源码未改，仅 PE 时间戳变化）；`release/win-unpacked/WindowRecipe.exe` 为 240,883,200 字节，SHA-256 `88F8455C66B286BC77C6CFD056A8C3AA8EC16FC670C58F2BF606144E5D0789D2`。
+- 覆盖安装：先关闭用户正在运行的旧安装版进程（5 个），静默运行新安装包 `/S` 退出码 0；安装到 `C:\Users\王骐\AppData\Local\Programs\WindowRecipe`。安装版 `resources/icon.png`、`tray.png`、`tray@1.5x.png`、`UiaHelper.exe` 与主 exe 哈希均与打包版一致；从安装版 exe 提取的 32×32 图标经查看已为新深蓝黑 W + 蓝紫点图标。Windows 图标缓存可能仍显示旧图，可通过重启资源管理器或重新固定快捷方式刷新。用户数据目录未改动。
+- 验证口径：本次未修改应用功能源码，未重跑单测/E2E/彩排；§3、§4、§5 的 105 单测、35 录制 E2E、41 导出 E2E、42 彩排等结果均来自 2026-12-17 的迭代四功能构建。图标变更通过重新打包、资源哈希、安装版覆盖安装及从 exe 提取图标确认。前一版迭代四功能包（128,674,795 字节，SHA-256 `D1BDC7D9EF680E090DDED1D3F74ADB06FBF521F7A9518A069430C02128EE4A7A`）的记录保留于 §4 作为历史。

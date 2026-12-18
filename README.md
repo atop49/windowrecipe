@@ -6,7 +6,9 @@ WindowRecipe 把一次桌面操作（左/右键点击、输入段、拖拽、滚
 
 > 当前进度（2026-12-17）：**迭代一（录制 / 教程库 / 性能与安装收尾）、迭代二（编辑器 + 图片标注 + 步骤状态机 + AI 初稿）、迭代三（导出前确定性预检 + PDF/HTML/Markdown 导出 + 降级确认 + 导出记录）、迭代四（录制采集增强 + 前后双帧 + 界面信息架构重构 + 深蓝黑/白新主题 + 覆盖安装验收）均已完成实现并通过自动化验证。** 公开仓库：<https://github.com/atop49/windowrecipe>（`main` 分支；附注标签 `iter-1-recording`、`iter-2-editor-ai`、`iter-3-qa-release`、`iter-4-recording-ui`）。
 >
-> 迭代四验证结果：单测 **105 项**（7 个文件）、主 E2E **42 项断言**、AI E2E **25 项断言**、录制增强 E2E **35 项断言**（开发版 / 打包版 / 安装版均 35/35）、导出 E2E **41 项断言**（开发版 / 打包版 / 安装版均 41/41）、彩排 **42/42**（开发版 / 打包版 / 安装版）、`npm run verify` 通过；最终安装包（SHA-256 `D1BDC7…` 见[打包发布](#打包发布)）已**覆盖安装到本机旧安装版**，并在安装版上完成录制/导出 E2E 与彩排。真实用户数据未改写，v3→v4 迁移在副本上验证保留 4 个教程。**仍需作者本人完成**：3 分钟演示视频（脚本已备）、5 分钟人工口述彩排、最终作品说明文档与 AI 使用说明定稿；全新 Windows 测试账户/VM 验收、真实外部 AI 供应商验收仍未完成。详见 [测试报告 §13](docs/test-report.md) 与 [迭代四记录](docs/iterations/iter-4-recording-ui.md)。
+> 2026-12-18 图标更新：应用图标与托盘图标从旧版墨绿色底改为新品牌深蓝黑 `#131926` 渐变底 + 白色 W + 蓝紫色录制点（文件位于 `resources/icon.png`、`resources/tray.png`、`resources/tray@1.5x.png`，设计预览与校验见 `docs/evidence/iter-4/icon/`）。已重新执行 `npm run package` 并覆盖安装到本机；新安装包 SHA-256 `9A564FED372034844E4BFE6F9E52E71A707812F39314D99EA5E1C1F03BEEB8A5`（128,817,153 字节，2026-12-18 20:06:49）。本次只涉及图标资源、重新编译的 `UiaHelper.exe`（源码未变）与打包产物，应用源码未改动，因此未重跑功能测试；下面列出的功能验证数据来自 2026-12-17 功能构建。
+>
+> 迭代四验证结果：单测 **105 项**（7 个文件）、主 E2E **42 项断言**、AI E2E **25 项断言**、录制增强 E2E **35 项断言**（开发版 / 打包版 / 安装版均 35/35）、导出 E2E **41 项断言**（开发版 / 打包版 / 安装版均 41/41）、彩排 **42/42**（开发版 / 打包版 / 安装版）、`npm run verify` 通过；最终安装包（SHA-256 `9A564F…` 见[打包发布](#打包发布)）已**覆盖安装到本机旧安装版**，并在安装版上完成录制/导出 E2E 与彩排。真实用户数据未改写，v3→v4 迁移在副本上验证保留 4 个教程。**仍需作者本人完成**：3 分钟演示视频（脚本已备）、5 分钟人工口述彩排、最终作品说明文档与 AI 使用说明定稿；全新 Windows 测试账户/VM 验收、真实外部 AI 供应商验收仍未完成。详见 [测试报告 §13](docs/test-report.md) 与 [迭代四记录](docs/iterations/iter-4-recording-ui.md)。
 
 ![教程库首页（新侧栏与深蓝黑/白主题）](docs/evidence/iter-4/ui/02-library-loaded.png)
 
@@ -91,7 +93,7 @@ WindowRecipe 把一次桌面操作（左/右键点击、输入段、拖拽、滚
 
 - 安装包：`release/WindowRecipe-1.0.0-x64-setup.exe`
 - 免安装目录：`release/win-unpacked/WindowRecipe.exe`
-- 安装包 SHA-256：`D1BDC7D9EF680E090DDED1D3F74ADB06FBF521F7A9518A069430C02128EE4A7A`（128,674,795 字节，2026-12-17 22:39:57 生成；已覆盖安装到本机并完成安装版验收）
+- 安装包 SHA-256：`9A564FED372034844E4BFE6F9E52E71A707812F39314D99EA5E1C1F03BEEB8A5`（128,817,153 字节，2026-12-18 20:06:49 生成；新图标重建后已覆盖安装到本机，安装版图标与资源哈希已核对；功能验收以 2026-12-17 功能包为准）
 
 ### 方式 B：从源码运行
 
@@ -302,7 +304,7 @@ Electron 43.10.0 · React 19.3 · TypeScript 5.9 · electron-vite 6.0 · better-
 - 彩排（`npm run test:rehearsal`，新 HUD 胶囊交互）：开发版 **42/42**（34,594 ms；热键 31/22/27/51 ms；内存均值 604.2 MB；CPU 整机折算约 0.8%；空闲 697.3 MB）、打包版 **42/42**（33,252 ms；38/29/38/42 ms；622.6 MB；约 0.2%；693.8 MB）、安装版 **42/42**（31,897 ms；34/23/25/36 ms；621.6 MB；约 0.9%；687 MB）；打包版/安装版结果 JSON 在 `docs/evidence/iter-4/rehearsal/`
 - 迁移验证：使用真实用户数据副本（默认数据目录未改写）以安装版启动，`tutorials.ok=true` 且 **4 个教程保留**，SQLite `user_version=4`，`steps` DDL 含 `right_click`；记录见 `docs/evidence/iter-4/migration-check.txt`
 - 导出实测（迭代三样本保留在 `docs/evidence/iter-3/examples/`）：PDF 973,481 B / 8 页、HTML 1,634,452 B（自包含无脚本）、Markdown 1,916 B + 8 张烘焙 PNG；迭代四导出 E2E 重新验收 PDF/HTML/Markdown 与记录页
-- `npm run package`：通过；安装包 `release/WindowRecipe-1.0.0-x64-setup.exe`，**128,674,795 字节**，2026-12-17 22:39:57，SHA-256 `D1BDC7D9EF680E090DDED1D3F74ADB06FBF521F7A9518A069430C02128EE4A7A`；已覆盖安装到本机并完成安装版 E2E/彩排验收
+- `npm run package`：通过；安装包 `release/WindowRecipe-1.0.0-x64-setup.exe`，**128,817,153 字节**，2026-12-18 20:06:49，SHA-256 `9A564FED372034844E4BFE6F9E52E71A707812F39314D99EA5E1C1F03BEEB8A5`；2026-12-17 功能包已覆盖安装并完成安装版 E2E/彩排验收；2026-12-18 图标更新后重新打包并再次覆盖安装（仅图标/资源与重新编译的 UiaHelper 变化，源码未变，未重跑功能 E2E）
 - 迭代一保留记录：点击→落盘 P95 **414.03 ms**（gdigrab 原生路径；旧 desktopCapturer 路径 875.67 ms）、钩子回调内 P99 0.03/0.28 ms；迭代四新增在钩子内收集操作前帧，但性能基准脚本未重跑，详见 [docs/test-report.md](docs/test-report.md) §10–§13、[迭代二记录](docs/iterations/iter-2.md)、[迭代三记录](docs/iterations/iter-3.md) 与 [迭代四记录](docs/iterations/iter-4-recording-ui.md)
 - 公开仓库：<https://github.com/atop49/windowrecipe>（`main` 分支；附注标签 `iter-1-recording`、`iter-2-editor-ai`、`iter-3-qa-release`、`iter-4-recording-ui`）
 
@@ -322,7 +324,7 @@ npm run package
 - `electronDist: node_modules/electron/dist`：直接复用 `npm install` 已安装的 Electron 运行时，打包阶段不再联网下载 Electron 压缩包；`extraResources` 打包 `UiaHelper.exe`、图标和示例资源。
 - 版本号在 `package.json`（当前 1.0.0）。安装包未签名，公开分发前请自行签名并做好 SmartScreen 提示说明。
 - 不执行原生模块源码重建（`npmRebuild: false`），以减少缺少 VS 工具链时的构建失败；代价是升级 Electron 后必须预先验证 `better-sqlite3`、`uiohook-napi` 是否有匹配 ABI 的预编译包。
-- 当前安装包：`release/WindowRecipe-1.0.0-x64-setup.exe`（迭代四构建，128,674,795 字节，2026-12-17 22:39:57，SHA-256 见上）。`release/` 被 `.gitignore` 忽略，不会随 GitHub 仓库上传；本机已覆盖安装该最终包，安装版 exe 与仓库构建的 `UiaHelper.exe` 哈希一致（`6E508B…43EA`），并在安装版上通过录制增强 E2E 35/35、导出 E2E 41/41、彩排 42/42；真实默认数据目录未改写，v4 迁移仅在副本上验证。
+- 当前安装包：`release/WindowRecipe-1.0.0-x64-setup.exe`（迭代四构建 + 2026-12-18 图标更新重建，128,817,153 字节，2026-12-18 20:06:49，SHA-256 见上）。`release/` 被 `.gitignore` 忽略，不会随 GitHub 仓库上传；本机已覆盖安装该最终包，安装版 exe 与仓库构建的 `UiaHelper.exe` 哈希一致（`24C3D7…2036`）；2026-12-17 功能包在安装版上通过录制增强 E2E 35/35、导出 E2E 41/41、彩排 42/42。2026-12-18 图标更新重建后已覆盖安装，安装版 exe、新图标/托盘资源与 UiaHelper 哈希均与打包版一致，并从安装版 exe 提取确认新图标；未重跑功能 E2E。真实默认数据目录未改写，v4 迁移仅在副本上验证。
 
 ## 数据与隐私
 
@@ -351,12 +353,12 @@ npm run package
 
 ### 课程交付物现状
 
-- 安装包：`release/WindowRecipe-1.0.0-x64-setup.exe`（迭代四构建，SHA-256 `D1BDC7D9EF680E090DDED1D3F74ADB06FBF521F7A9518A069430C02128EE4A7A`，128,674,795 字节；已覆盖安装本机旧安装版并验收）
+- 安装包：`release/WindowRecipe-1.0.0-x64-setup.exe`（迭代四构建 + 2026-12-18 图标更新重建，SHA-256 `9A564FED372034844E4BFE6F9E52E71A707812F39314D99EA5E1C1F03BEEB8A5`，128,817,153 字节；已覆盖安装本机，安装版 exe 提取图标已核对为新深蓝黑图标）
 - 公开源码仓库：<https://github.com/atop49/windowrecipe>
 - 开发方案（132 页 PDF / Word）与一页纸：位于 `D:\个人作品\`（仓库上一级）
 - 迭代记录：[docs/iterations/iter-1.md](docs/iterations/iter-1.md)、[docs/iterations/iter-2.md](docs/iterations/iter-2.md)、[docs/iterations/iter-3.md](docs/iterations/iter-3.md)、[docs/iterations/iter-4-recording-ui.md](docs/iterations/iter-4-recording-ui.md)
 - 测试报告：[docs/test-report.md](docs/test-report.md)
-- 证据：`docs/evidence/iter-1/`（E2E、perf、rehearsal、clean-install）、`docs/evidence/iter-2/`（`rehearsal/`、`packaged-ai/`）、`docs/evidence/iter-3/`（`ui/`、`examples/`、`export-e2e/`、`packaged-export/`、`rehearsal/`）、`docs/evidence/iter-4/`（`ui/`、`exports/`、`rehearsal/`、`logs/`、`migration-check.txt`）
+- 证据：`docs/evidence/iter-1/`（E2E、perf、rehearsal、clean-install）、`docs/evidence/iter-2/`（`rehearsal/`、`packaged-ai/`）、`docs/evidence/iter-3/`（`ui/`、`examples/`、`export-e2e/`、`packaged-export/`、`rehearsal/`）、`docs/evidence/iter-4/`（`ui/`、`exports/`、`rehearsal/`、`logs/`、`icon/`、`migration-check.txt`）
 - 5 分钟人工彩排执行单：`docs/evidence/iter-1/rehearsal/5min-rehearsal-script.md`（待作者本人执行）
 - 3 分钟演示脚本：`docs/evidence/iter-3/demo-script-3min.md`（脚本草稿，视频待录制）
 - 演示视频、AI 使用说明、最终作品说明文档：待作者在迭代四基础上录制/定稿
