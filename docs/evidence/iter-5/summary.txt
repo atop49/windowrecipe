@@ -1,0 +1,11 @@
+﻿# Package/verify quick facts — 2026-12-18 (iteration 5)
+
+- Unit tests: 8 files, 112 passed (`logs/i5-verify.log`).
+- Installer: `release/WindowRecipe-1.0.0-x64-setup.exe`
+  - 128,826,910 bytes, 2026-12-18 21:00:26
+  - SHA-256 `E26536B38DC4EAC6D8333CBA7C8C31A14E499882192170E8E129519117F0A5FF`
+- `UiaHelper.exe`: SHA-256 `9B656B56126097F500D5D4899B46FBB5BAB820FE9DCE29AD0BFDA886572C4608`
+- Installed `WindowRecipe.exe`: SHA-256 `F707FA697FA3A998BD470D38613CA5DC9A3148B5F547225FA655EC1DE0B7F9F8` (same as win-unpacked).
+- Rehearsal (42/42): packaged 35,111 ms (hotkeys 33/28/29/68 ms; avg mem 621.3 MB; CPU raw avg 21%, machine 0.7%; idle 699.6 MB); installed 33,827 ms (37/22/17/58 ms; 613.2 MB; CPU raw avg 11.7%, machine 0.4%; idle 686.4 MB).
+
+> For clarity: the installer, installed executables and screenshots are **not** in this repository; only logs and app-only screenshots under `review/` are copied as evidence. Full-desktop recording/rehearsal screenshots remain local (`_work/`, git-ignored).

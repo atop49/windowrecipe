@@ -3,6 +3,8 @@ import {
   IPC,
   type ActionErrorPayload,
   type AiJobProgress,
+  type AiReviewInput,
+  type AiReviewResult,
   type AiRunRecord,
   type AiSettingsPatch,
   type AiSettingsView,
@@ -130,6 +132,10 @@ const api: WindowRecipeApi = {
     updateSettings: (patch: AiSettingsPatch) =>
       ipcRenderer.invoke(IPC.aiSettingsUpdate, patch) as Promise<Result<AiSettingsView>>,
     testConnection: () => ipcRenderer.invoke(IPC.aiTestConnection) as Promise<Result<AiSettingsView>>,
+    testVisionConnection: () =>
+      ipcRenderer.invoke(IPC.aiTestVisionConnection) as Promise<Result<AiSettingsView>>,
+    review: (input: AiReviewInput) =>
+      ipcRenderer.invoke(IPC.aiReview, input) as Promise<Result<AiReviewResult>>,
     generateDraft: (tutorialId: string) =>
       ipcRenderer.invoke(IPC.aiGenerateDraft, tutorialId) as Promise<Result<AiJobProgress>>,
     cancel: (tutorialId: string) =>

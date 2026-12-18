@@ -66,8 +66,10 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiBusy, setAiBusy] = useState<string | null>(null);
   const [aiForm, setAiForm] = useState({ baseUrl: '', model: '', apiKey: '' });
+  const [visionForm, setVisionForm] = useState({ baseUrl: '', model: '', apiKey: '' });
   const [aiRuns, setAiRuns] = useState<AiRunRecord[] | null>(null);
   const [confirmClearKey, setConfirmClearKey] = useState(false);
+  const [confirmClearVisionKey, setConfirmClearVisionKey] = useState(false);
 
   const applyView = (next: HotkeysView): void => {
     setView(next);
@@ -131,6 +133,11 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
     setAiForm((current) => ({
       baseUrl: next.baseUrl,
       model: next.model,
+      apiKey: keepKeyDraft ? current.apiKey : '',
+    }));
+    setVisionForm((current) => ({
+      baseUrl: next.visionBaseUrl,
+      model: next.visionModel,
       apiKey: keepKeyDraft ? current.apiKey : '',
     }));
   };
@@ -229,6 +236,74 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
       });
     } catch (err) {
       setAiError(errorText(err, '清除 API Key 失败。'));
+    } finally {
+      setAiBusy(null);
+    }
+  };
+
+  const saveVisionForm = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault();
+    if (aiBusy) return;
+    const visionBaseUrl = visionForm.baseUrl.trim();
+    const visionModel = visionForm.model.trim();
+    if (!visionBaseUrl || !visionModel) {
+      setAiError('保存视觉模型需要同时填写 Base URL 与模型名称。');
+      return;
+    }
+    setAiBusy('save-vision');
+    setAiError(null);
+    setNotice(null);
+    try {
+      const patch: AiSettingsPatch = { visionBaseUrl, visionModel };
+      if (visionForm.apiKey.trim()) patch.visionApiKey = visionForm.apiKey.trim();
+      const next = await unwrap(api.ai.updateSettings(patch));
+      applyAiView(next);
+      setNotice({
+        tone: 'success',
+        text: next.hasVisionKey
+          ? '视觉模型已保存；只有你在“AI 帮检查”中勾选允许发送截图后，才会把当前范围的截图发给视觉模型。'
+          : '视觉模型地址与名称已保存；尚未配置 API Key，图文一致性检查暂不可用。',
+      });
+    } catch (err) {
+      setAiError(errorText(err, '保存视觉模型设置失败。'));
+    } finally {
+      setAiBusy(null);
+    }
+  };
+
+  const testVisionConnection = async (): Promise<void> => {
+    if (aiBusy) return;
+    setAiBusy('test-vision');
+    setAiError(null);
+    setNotice(null);
+    try {
+      const next = await unwrap(api.ai.testVisionConnection());
+      applyAiView(next, true);
+      if (next.visionLastTest) {
+        setNotice({
+          tone: next.visionLastTest.ok ? 'success' : 'warn',
+          text: next.visionLastTest.message,
+        });
+      }
+    } catch (err) {
+      setAiError(errorText(err, '视觉连接测试失败。'));
+    } finally {
+      setAiBusy(null);
+    }
+  };
+
+  const clearVisionKey = async (): Promise<void> => {
+    if (aiBusy) return;
+    setAiBusy('clear-vision');
+    setAiError(null);
+    setNotice(null);
+    try {
+      const next = await unwrap(api.ai.updateSettings({ clearVisionKey: true }));
+      applyAiView(next);
+      setConfirmClearVisionKey(false);
+      setNotice({ tone: 'info', text: '视觉模型 API Key 已清除；图文一致性检查将提示未配置视觉模型。' });
+    } catch (err) {
+      setAiError(errorText(err, '清除视觉模型 API Key 失败。'));
     } finally {
       setAiBusy(null);
     }
@@ -443,7 +518,8 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
                 数据与隐私
               </h3>
               <p>
-                截图、教程数据库与记录都保存在本机，不会上传。修改快捷键不会被记录成步骤，录制控制条也不会出现在截图中。
+                截图、教程数据库与记录都保存在本机；只有你在“AI
+                帮检查”中显式勾选授权且配置了视觉模型时，才会把检查范围内的步骤截图（已烘焙标注/马赛克）发送给视觉模型。修改快捷键不会被记录成步骤，录制控制条也不会出现在截图中。
               </p>
               {info ? (
                 <>
@@ -677,6 +753,163 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
             <div className="card ai-card">
               <div className="card-head">
                 <div>
+                  <h2>视觉模型（用于图文一致性检查）</h2>
+                  <p>
+                    必须支持图像输入的 OpenAI 兼容模型（如 gpt-4o、qwen-vl-plus、glm-4v 等同类模型）。
+                    只用于“AI 帮检查”的图文核对，不参与初稿生成。
+                  </p>
+                </div>
+                <span
+                  className={`ai-status-pill ${
+                    ai?.hasVisionKey && ai?.visionBaseUrl && ai?.visionModel ? 'on' : 'off'
+                  }`}
+                >
+                  {ai?.hasVisionKey && ai?.visionBaseUrl && ai?.visionModel
+                    ? '视觉模型已配置'
+                    : '视觉模型未配置'}
+                </span>
+              </div>
+              {ai ? (
+                <form className="ai-form" onSubmit={(event) => void saveVisionForm(event)}>
+                  <div className="ai-two-col">
+                    <label className="field">
+                      <span>视觉模型 Base URL</span>
+                      <input
+                        value={visionForm.baseUrl}
+                        aria-label="视觉模型 Base URL"
+                        placeholder="例如 https://api.openai.com/v1"
+                        spellCheck={false}
+                        disabled={aiBusy !== null}
+                        onChange={(event) =>
+                          setVisionForm((current) => ({ ...current, baseUrl: event.target.value }))
+                        }
+                      />
+                      <small>与文本模型可以不同；程序会自动拼上 /chat/completions。</small>
+                    </label>
+                    <label className="field">
+                      <span>视觉模型名称</span>
+                      <input
+                        value={visionForm.model}
+                        aria-label="视觉模型名称"
+                        placeholder="例如 gpt-4o / qwen-vl-plus"
+                        spellCheck={false}
+                        disabled={aiBusy !== null}
+                        onChange={(event) =>
+                          setVisionForm((current) => ({ ...current, model: event.target.value }))
+                        }
+                      />
+                      <small>需要支持 image_url 图像输入与 JSON 输出。</small>
+                    </label>
+                  </div>
+                  <label className="field">
+                    <span className="ai-key-label">
+                      <KeyRound size={13} aria-hidden="true" />
+                      视觉模型 API Key
+                      <em className={`key-state ${ai.hasVisionKey ? 'saved' : ''}`}>
+                        {ai.hasVisionKey ? '已保存（加密）' : '未配置'}
+                      </em>
+                    </span>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      name="windowrecipe-vision-key"
+                      aria-label="视觉模型 API Key"
+                      value={visionForm.apiKey}
+                      placeholder={
+                        ai.hasVisionKey
+                          ? '已保存。留空表示不修改；输入新 Key 可替换'
+                          : '粘贴视觉模型 API Key（只写不回显）'
+                      }
+                      disabled={aiBusy !== null || !ai.visionKeyAvailable}
+                      onChange={(event) =>
+                        setVisionForm((current) => ({ ...current, apiKey: event.target.value }))
+                      }
+                    />
+                    <small>
+                      与文本模型 Key 分开加密保存。未配置时，AI
+                      帮检查仍会完成文字检查，但会明确显示“未进行图文核对”。
+                    </small>
+                  </label>
+                  <div className="ai-form-actions">
+                    <button type="submit" className="btn primary small" disabled={aiBusy !== null}>
+                      {aiBusy === 'save-vision' ? (
+                        <Spinner size={14} />
+                      ) : (
+                        <Save size={14} aria-hidden="true" />
+                      )}
+                      保存视觉模型
+                    </button>
+                    <button
+                      type="button"
+                      className="btn ghost small"
+                      disabled={aiBusy !== null || !ai.hasVisionKey || !ai.visionBaseUrl || !ai.visionModel}
+                      onClick={() => void testVisionConnection()}
+                    >
+                      {aiBusy === 'test-vision' ? (
+                        <Spinner size={14} />
+                      ) : (
+                        <RefreshCw size={14} aria-hidden="true" />
+                      )}
+                      测试视觉连接
+                    </button>
+                    {ai.hasVisionKey ? (
+                      confirmClearVisionKey ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn danger small"
+                            disabled={aiBusy !== null}
+                            onClick={() => void clearVisionKey()}
+                          >
+                            <Trash2 size={14} aria-hidden="true" />
+                            确认清除视觉 Key
+                          </button>
+                          <button
+                            type="button"
+                            className="btn ghost small"
+                            disabled={aiBusy !== null}
+                            onClick={() => setConfirmClearVisionKey(false)}
+                          >
+                            取消
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn danger-ghost small"
+                          disabled={aiBusy !== null}
+                          onClick={() => setConfirmClearVisionKey(true)}
+                        >
+                          <Eraser size={14} aria-hidden="true" />
+                          清除视觉 Key
+                        </button>
+                      )
+                    ) : null}
+                  </div>
+                  {ai.visionLastTest ? (
+                    <div className={`ai-test-result ${ai.visionLastTest.ok ? 'ok' : 'bad'}`} role="status">
+                      {ai.visionLastTest.ok ? (
+                        <CheckCircle2 size={15} aria-hidden="true" />
+                      ) : (
+                        <Info size={15} aria-hidden="true" />
+                      )}
+                      <span>{ai.visionLastTest.message}</span>
+                      <span className="muted small">{formatWhen(ai.visionLastTest.at)}</span>
+                    </div>
+                  ) : (
+                    <p className="muted small">
+                      保存视觉 Key 后可测试连接。连接测试只发送一张 1×1 测试图，不包含任何教程截图。
+                    </p>
+                  )}
+                </form>
+              ) : aiError ? null : (
+                <LoadingBlock label="正在读取视觉模型设置…" />
+              )}
+            </div>
+
+            <div className="card ai-card">
+              <div className="card-head">
+                <div>
                   <h2>AI 运行记录</h2>
                   <p>
                     最近 20 次 AI 任务。记录只保留模型、统计与错误码，不保存 API Key、提示词原文或用户正文。
@@ -744,8 +977,9 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
                 隐私边界
               </h3>
               <p>
-                只发送去标识化的事件摘要与当前步骤文字，<strong>不发送截图</strong>
-                。窗口标题默认不发送，可在左侧开关；请求不包含其他教程内容、历史对话或本地路径。
+                初稿生成只发送去标识化的事件摘要与当前步骤文字，<strong>不发送截图</strong>。 只有在编辑器“AI
+                帮检查”中显式勾选允许发送截图、且配置了视觉模型时，才会把当前检查范围的步骤截图（经标注/马赛克烘焙后）发送给视觉模型用于图文一致性核对；未勾选或未配置时绝不发送图片。
+                窗口标题默认不发送，可在左侧开关；请求不包含其他教程内容、历史对话、本地路径或 API Key。
               </p>
               <p>
                 API Key 由系统安全存储加密后保存在本机，仅主进程在调用模型时解密；界面、日志与 AI

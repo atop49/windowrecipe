@@ -12,6 +12,14 @@ interface StoredAi {
   sendWindowTitle: boolean;
   apiKeyEnc?: string;
   lastTest?: { ok: boolean; message: string; at: number } | null;
+  vision?: StoredVision;
+}
+
+interface StoredVision {
+  baseUrl: string;
+  model: string;
+  apiKeyEnc?: string;
+  lastTest?: { ok: boolean; message: string; at: number } | null;
 }
 
 export interface AiRuntimeConfig {
@@ -22,6 +30,13 @@ export interface AiRuntimeConfig {
   enabled: boolean;
   autoDraft: boolean;
   sendWindowTitle: boolean;
+}
+
+export interface AiVisionRuntimeConfig {
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+  provider: string;
 }
 
 const DEFAULT_AI: StoredAi = {
@@ -35,6 +50,9 @@ const DEFAULT_AI: StoredAi = {
 };
 
 const CONNECTION_TEST_PROMPT = '这是连接测试。请只返回严格 JSON：{"ok":true}';
+/** 1×1 透明 PNG：视觉连接测试只验证“是否接受图像输入”，不发送任何用户截图。 */
+const VISION_TEST_IMAGE =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/mA8AAAAASUVORK5CYII=';
 
 /** AI 设置：API Key 用 Electron safeStorage 加密后存 settings.extra.ai，渲染层永远拿不到明文。 */
 export class AiSettingsService {
@@ -57,6 +75,20 @@ export class AiSettingsService {
       lastTest:
         ai.lastTest && typeof ai.lastTest === 'object' && typeof ai.lastTest.ok === 'boolean'
           ? ai.lastTest
+          : null,
+      vision: this.storedVision(ai.vision),
+    };
+  }
+
+  private storedVision(raw: Partial<StoredVision> | undefined): StoredVision {
+    const vision = raw && typeof raw === 'object' ? raw : {};
+    return {
+      baseUrl: typeof vision.baseUrl === 'string' ? vision.baseUrl : '',
+      model: typeof vision.model === 'string' ? vision.model : '',
+      apiKeyEnc: typeof vision.apiKeyEnc === 'string' && vision.apiKeyEnc ? vision.apiKeyEnc : undefined,
+      lastTest:
+        vision.lastTest && typeof vision.lastTest === 'object' && typeof vision.lastTest.ok === 'boolean'
+          ? vision.lastTest
           : null,
     };
   }
@@ -86,12 +118,19 @@ export class AiSettingsService {
       hasKey: Boolean(data.apiKeyEnc),
       keyAvailable: this.encryptionAvailable(),
       lastTest: data.lastTest ?? null,
+      visionBaseUrl: data.vision?.baseUrl ?? '',
+      visionModel: data.vision?.model ?? '',
+      hasVisionKey: Boolean(data.vision?.apiKeyEnc),
+      visionKeyAvailable: this.encryptionAvailable(),
+      visionLastTest: data.vision?.lastTest ?? null,
     };
   }
 
   update(patch: AiSettingsPatch): AiSettingsView {
     const next = this.stored();
+    const vision: StoredVision = next.vision ?? { baseUrl: '', model: '' };
     let keyChanged = false;
+    let visionChanged = false;
     if (patch.baseUrl !== undefined) {
       const baseUrl = normalizeBaseUrl(patch.baseUrl);
       if (baseUrl.length > 500) throw new AppError('VALIDATION_FAILED', 'Base URL 过长。');
@@ -128,6 +167,46 @@ export class AiSettingsService {
       if (encrypted !== next.apiKeyEnc) keyChanged = true;
       next.apiKeyEnc = encrypted;
     }
+    if (patch.visionBaseUrl !== undefined) {
+      const raw = patch.visionBaseUrl.trim();
+      if (raw) {
+        const baseUrl = normalizeBaseUrl(raw);
+        if (baseUrl.length > 500) throw new AppError('VALIDATION_FAILED', '视觉模型 Base URL 过长。');
+        vision.baseUrl = baseUrl;
+      } else {
+        vision.baseUrl = '';
+      }
+      visionChanged = true;
+    }
+    if (patch.visionModel !== undefined) {
+      const model = patch.visionModel.trim();
+      if (model.length > 100) throw new AppError('VALIDATION_FAILED', '视觉模型名称不能超过 100 个字符。');
+      vision.model = model;
+      visionChanged = true;
+    }
+    if (patch.clearVisionKey) {
+      vision.apiKeyEnc = undefined;
+      visionChanged = true;
+    }
+    if (patch.visionApiKey !== undefined) {
+      const key = patch.visionApiKey.trim();
+      if (!key)
+        throw new AppError('VALIDATION_FAILED', '视觉模型 API Key 不能为空；如需移除请点击“清除 Key”。');
+      if (key.length > 500) throw new AppError('VALIDATION_FAILED', '视觉模型 API Key 过长。');
+      if (!this.encryptionAvailable()) {
+        throw new AppError('STORAGE_ENCRYPTION_UNAVAILABLE', '当前系统暂不支持安全存储，无法保存 API Key。');
+      }
+      let encrypted: string;
+      try {
+        encrypted = safeStorage.encryptString(key).toString('base64');
+      } catch {
+        throw new AppError('STORAGE_ENCRYPTION_UNAVAILABLE', '视觉模型 API Key 加密失败，未保存。');
+      }
+      if (encrypted !== vision.apiKeyEnc) visionChanged = true;
+      vision.apiKeyEnc = encrypted;
+    }
+    if (visionChanged) vision.lastTest = null;
+    next.vision = vision;
     if (keyChanged) next.lastTest = null;
     this.save(next);
     return this.getView();
@@ -165,6 +244,37 @@ export class AiSettingsService {
       throw new AppError('STORAGE_ENCRYPTION_UNAVAILABLE', '无法读取已保存的 API Key，请在设置中重新填写。');
     }
     return config;
+  }
+
+  /** 视觉模型独立配置：Base URL、模型名与 Key 都填写了才算可用。 */
+  getVisionRuntimeConfig(): AiVisionRuntimeConfig | null {
+    const vision = this.stored().vision;
+    if (!vision?.apiKeyEnc || !vision.baseUrl || !vision.model) return null;
+    if (!this.encryptionAvailable()) return null;
+    try {
+      const apiKey = safeStorage.decryptString(Buffer.from(vision.apiKeyEnc, 'base64'));
+      if (!apiKey) return null;
+      return {
+        baseUrl: vision.baseUrl,
+        model: vision.model,
+        apiKey,
+        provider: providerOf(vision.baseUrl),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /** 未配置/不可用时返回 null，由检查服务把图文核对标记为“未检查”，不影响文本检查。 */
+  visionUnavailableReason(): string | null {
+    const vision = this.stored().vision;
+    if (!vision || !vision.baseUrl || !vision.model || !vision.apiKeyEnc) {
+      return '未配置视觉模型（需填写视觉模型 Base URL、模型名与 API Key）。';
+    }
+    if (!this.encryptionAvailable() || !this.getVisionRuntimeConfig()) {
+      return '视觉模型 API Key 无法解密，请在设置中重新填写。';
+    }
+    return null;
   }
 
   async testConnection(): Promise<AiSettingsView> {
@@ -233,5 +343,73 @@ export class AiSettingsService {
       autoDraft: data.autoDraft,
       sendWindowTitle: data.sendWindowTitle,
     };
+  }
+
+  private requireVisionConfig(): AiVisionRuntimeConfig {
+    const vision = this.stored().vision;
+    if (!vision || !vision.apiKeyEnc) {
+      throw new AppError('AI_NOT_CONFIGURED', '请先配置视觉模型并保存 API Key，再测试视觉连接。');
+    }
+    if (!vision.baseUrl || !vision.model) {
+      throw new AppError('AI_NOT_CONFIGURED', '请先填写视觉模型的 Base URL 与模型名称。');
+    }
+    if (!this.encryptionAvailable()) {
+      throw new AppError('STORAGE_ENCRYPTION_UNAVAILABLE', '无法读取已保存的视觉模型 API Key，请重新填写。');
+    }
+    let apiKey: string;
+    try {
+      apiKey = safeStorage.decryptString(Buffer.from(vision.apiKeyEnc, 'base64'));
+    } catch {
+      throw new AppError('STORAGE_ENCRYPTION_UNAVAILABLE', '无法解密已保存的视觉模型 API Key，请重新填写。');
+    }
+    return { baseUrl: vision.baseUrl, model: vision.model, apiKey, provider: providerOf(vision.baseUrl) };
+  }
+
+  /** 视觉连接测试会发送一张 1×1 测试图（不包含任何用户截图），用来确认接口确实接受图像输入。 */
+  async testVisionConnection(): Promise<AiSettingsView> {
+    const config = this.requireVisionConfig();
+    const startedAt = Date.now();
+    let lastTest: { ok: boolean; message: string; at: number };
+    try {
+      const text = await this.client.complete(
+        config,
+        [
+          { role: 'system', content: 'You are a connectivity check. Reply with JSON only.' },
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: '这是一张测试图。请只返回严格 JSON：{"ok":true}' },
+              { type: 'image_url', image_url: { url: VISION_TEST_IMAGE } },
+            ],
+          },
+        ],
+        { timeoutMs: 30_000, maxRetries: 0, maxTokens: 30, temperature: 0 },
+      );
+      let ok = false;
+      try {
+        const parsed = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, '')) as { ok?: unknown };
+        ok = parsed.ok === true;
+      } catch {
+        ok = false;
+      }
+      lastTest = ok
+        ? {
+            ok: true,
+            message: `视觉连接成功（${Date.now() - startedAt} ms），模型 ${config.model} 接受图像输入。`,
+            at: this.now(),
+          }
+        : {
+            ok: false,
+            message: '接口已连通，但模型没有按约定返回 JSON；请确认该模型支持图像输入与 JSON 输出。',
+            at: this.now(),
+          };
+    } catch (error) {
+      const message = error instanceof AppError ? error.message : '视觉连接失败，请检查网络与接口地址。';
+      lastTest = { ok: false, message, at: this.now() };
+    }
+    const next = this.stored();
+    next.vision = { ...(next.vision ?? { baseUrl: '', model: '' }), lastTest };
+    this.save(next);
+    return this.getView();
   }
 }

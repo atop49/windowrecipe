@@ -91,6 +91,11 @@ export interface AiSettingsView {
   hasKey: boolean;
   keyAvailable: boolean;
   lastTest: { ok: boolean; message: string; at: number } | null;
+  visionBaseUrl: string;
+  visionModel: string;
+  hasVisionKey: boolean;
+  visionKeyAvailable: boolean;
+  visionLastTest: { ok: boolean; message: string; at: number } | null;
 }
 
 export interface AiSettingsPatch {
@@ -101,6 +106,61 @@ export interface AiSettingsPatch {
   sendWindowTitle?: boolean;
   apiKey?: string;
   clearKey?: boolean;
+  visionBaseUrl?: string;
+  visionModel?: string;
+  visionApiKey?: string;
+  clearVisionKey?: boolean;
+}
+
+export type AiReviewScope = 'tutorial' | 'step';
+export type AiReviewSeverity = 'high' | 'medium' | 'low';
+export type AiReviewCategory = 'fact' | 'completeness' | 'image_text' | 'readability';
+/** text=正文明确写出；image=截图中可见；inference=模型推测，需人工核对。 */
+export type AiReviewEvidenceType = 'text' | 'image' | 'inference';
+
+export interface AiReviewFinding {
+  id: string;
+  stepId: string | null;
+  category: AiReviewCategory;
+  severity: AiReviewSeverity;
+  evidenceType: AiReviewEvidenceType;
+  summary: string;
+  suggestion: string;
+  excerpt: string | null;
+}
+
+export type AiReviewCoverageStatus = 'checked' | 'skipped' | 'failed' | 'partial';
+
+export interface AiReviewCoverageItem {
+  status: AiReviewCoverageStatus;
+  message: string;
+}
+
+export interface AiReviewCoverage {
+  fact: AiReviewCoverageItem;
+  completeness: AiReviewCoverageItem;
+  readability: AiReviewCoverageItem;
+  imageText: AiReviewCoverageItem;
+}
+
+export interface AiReviewResult {
+  tutorialId: string;
+  scope: AiReviewScope;
+  stepId: string | null;
+  coveredStepIds: string[];
+  model: string | null;
+  visionModel: string | null;
+  coverage: AiReviewCoverage;
+  findings: AiReviewFinding[];
+  checkedAt: number;
+}
+
+export interface AiReviewInput {
+  tutorialId: string;
+  scope: AiReviewScope;
+  stepId?: string;
+  /** 每次视觉检查必须显式授权发送当前范围的截图；false/缺省时不发送任何图片。 */
+  allowScreenshots?: boolean;
 }
 
 export interface AiRunRecord {
@@ -360,6 +420,8 @@ export const IPC = {
   aiSettingsGet: 'ai:settings',
   aiSettingsUpdate: 'ai:updateSettings',
   aiTestConnection: 'ai:testConnection',
+  aiTestVisionConnection: 'ai:testVisionConnection',
+  aiReview: 'ai:review',
   aiGenerateDraft: 'ai:generateDraft',
   aiCancel: 'ai:cancel',
   aiJobState: 'ai:jobState',
@@ -413,6 +475,8 @@ export interface WindowRecipeApi {
     settings(): Promise<Result<AiSettingsView>>;
     updateSettings(patch: AiSettingsPatch): Promise<Result<AiSettingsView>>;
     testConnection(): Promise<Result<AiSettingsView>>;
+    testVisionConnection(): Promise<Result<AiSettingsView>>;
+    review(input: AiReviewInput): Promise<Result<AiReviewResult>>;
     generateDraft(tutorialId: string): Promise<Result<AiJobProgress>>;
     cancel(tutorialId: string): Promise<Result<AiJobProgress | null>>;
     jobState(tutorialId: string): Promise<Result<AiJobProgress | null>>;

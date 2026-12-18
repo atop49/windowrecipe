@@ -1,6 +1,6 @@
-# WindowRecipe 测试报告（迭代一、迭代二、迭代三、迭代四）
+# WindowRecipe 测试报告（迭代一、迭代二、迭代三、迭代四、迭代五）
 
-> 阅读说明：§1–§10 是 2026-12-17 下午迭代一收尾时的事实记录，§11 是迭代二（编辑器、标注、AI 初稿、状态机）的验证记录，均保持原文不回改；迭代三（导出前确定性预检、PDF/HTML/Markdown 导出、降级确认、烘焙、导出历史）的验证结果与边界见 §12；**迭代四（录制采集增强、前后双帧、界面重构、新主题、安装版验收）的验证结果、纠正与边界见 §13**。当前完成度以 §13、`README.md` 与 `docs/iterations/iter-4-recording-ui.md` 为准；较早轮次中“未覆盖安装”等历史陈述是当时事实，本轮覆盖安装与验证结果以 §13 为准，其余未完成项（人工口述彩排、视频、全新 Windows 账户/VM、真实外部 AI 等）继续保留。
+> 阅读说明：§1–§10 是 2026-12-17 下午迭代一收尾时的事实记录，§11 是迭代二（编辑器、标注、AI 初稿、状态机）的验证记录，均保持原文不回改；迭代三（导出前确定性预检、PDF/HTML/Markdown 导出、降级确认、烘焙、导出历史）的验证结果与边界见 §12；迭代四（录制采集增强、前后双帧、界面重构、新主题、安装版验收）的验证结果、纠正与边界见 §13；**迭代五（AI 帮检查：只读审校、可选视觉图文核对、视觉模型独立配置）的结果、边界与证据见 §14**。当前完成度以 §14、`README.md` 与 `docs/iterations/iter-5-ai-review.md` 为准；较早轮次中“未覆盖安装”“105 单测”“旧安装包哈希”等是当时事实，迭代五更换了构建与验证范围，其余未完成项（人工口述彩排、视频、全新 Windows 账户/VM、真实外部 AI 等）继续保留。
 
 - 项目：WindowRecipe 桌面操作捕获与 AI 图文教程制作工具
 - 测试日期：2026-12-17
@@ -308,3 +308,64 @@ npm run package
 - 打包版：`$env:WR_E2E_EXE="D:\个人作品\windowrecipe\release\win-unpacked\WindowRecipe.exe"; npm run test:e2e:recording`（导出 E2E 同样支持 `WR_E2E_EXE` 与 `WR_E2E_OUT`）；`$env:WR_REHEARSAL_EXE="...release\win-unpacked\WindowRecipe.exe"; $env:WR_REHEARSAL_ALT_HOTKEYS="1"; npm run test:rehearsal`。
 - 安装版：把 `WR_E2E_EXE`/`WR_REHEARSAL_EXE` 指向 `C:\Users\<用户名>\AppData\Local\Programs\WindowRecipe\WindowRecipe.exe`，并把 `WR_E2E_OUT`/`WR_REHEARSAL_EVID` 指向独立输出目录（不要指向 `docs/evidence/iter-1/`）。
 - 证据目录：`docs/evidence/iter-4/`（`ui/` 应用截图 8 张、`exports/` 安装版导出对话框与导出记录页、`rehearsal/` 打包版与安装版结果 JSON、`logs/` 各 E2E/彩排/verify/package 日志、`migration-check.txt`）；更完整的实现说明见 `docs/iterations/iter-4-recording-ui.md`。
+
+## 14. 迭代五：AI 帮检查（只读审校 + 可选视觉图文核对）（2026-12-18）
+
+### 14.1 范围与实现摘要
+
+- 用户目标：AI 不只帮写初稿，还能**帮用户检查教程**——整篇或当前步骤；检查 A 事实一致性、B 步骤完整性、C 图文一致性、D 表达与可读性；每条发现给清问题、依据、建议与证据类型（文字依据/图片依据/推断），明确不编造“没看到”的结论，**只帮检查、不悄悄改**。
+- 新增 `src/main/services/ai/aiReview.ts`（`AiReviewService`：只读快照、文本审校、可选视觉核对、本地烘焙截图、zod 校验、限制与取消）；`src/main/services/ai/aiClient.ts` 支持多模态 `image_url` 内容；`aiSettingsService.ts` 增加独立视觉模型配置/清除/测试连接（视觉 Key 独立加密、不回显）；`src/main/index.ts` 创建共享 `ElectronBaker`、注入 `AiReviewService`，`ipc.ts` 新增 `AI_TEST_VISION_CONNECTION`（发 1×1 测试图）与 `AI_REVIEW`；`preload/index.ts` 暴露 `ai.testVisionConnection`、`ai.review`；`src/shared/types.ts` 增加相关类型与字段。
+- 只读保护：`AiReviewService` 不调用任何写入方法、不写 `ai_runs`/`step_revisions`、不改变步骤 revision/状态/来源/敏感自查/确认状态/草稿；结果仅保存在弹窗内存中，关闭即丢；界面无“应用/自动修复”按钮。
+- 隐私：文本检查发教程标题/简介、步骤标题/描述/事件摘要（输入摘要不含密码原文）、默认不发窗口标题；视觉检查**必须**用户本次勾选“允许发送本次检查范围的截图给视觉模型”、且视觉模型已配置，才逐张发送**本地已烘焙标注与马赛克后的 PNG**（操作后帧，每次最多 15 张；最多检查 40 步），不发原图、原始标注 JSON、坐标、Key 或其他教程。每次打开弹窗默认不勾选授权；视觉配置与文本配置分离；AI 初稿仍只发文字。
+- 提示词：要求结合流程顺序与上下文判断，不凭单一截图断言“未执行/图文不符”；分屏/多窗口只看到一部分画面时，看不到的只能作为低置信推断或保持不判断；`evidenceType=image` 仅用于截图直接可见的矛盾。界面显示四个维度的已检查/未检查/部分检查、原因，发现可“定位步骤”。
+- UI：AI 助手页新增“视觉模型（用于图文一致性检查）”配置卡（保存/测试连接/清除 Key/状态）；新增 `AiReviewDialog.tsx`（范围切换、按次授权、四维度覆盖卡、严重程度/类别/证据标签、依据折叠、仅定位、只读提示）；`EditorPage.tsx` 顶部新增“AI 帮检查”按钮（打开前先完成草稿保存；AI 运行/冲突/保存失败时给出提示或禁用），`theme.css` 增加相应样式。未引入新依赖。
+- 视觉模型测试连接会真正发送一张 1×1 PNG；不配置视觉模型时只做文字检查，并在图文卡明确显示“未进行图文核对”。
+
+### 14.2 自动化与构建验证（最终构建，2026-12-18 21:00 后）
+
+| 项目 | 结果 | 备注 |
+| --- | --- | --- |
+| `npm run verify` | 通过 | typecheck、lint、112 项单测、生产构建；`npm run format:check`、`npm run build:uia` 另行通过（`build:uia` 每次重编的 PE 时间戳不同、哈希会变；安装包内 `UiaHelper.exe` 哈希见 §14.3，发行前已恢复为打包时使用的同一二进制） |
+| 单测 | **112 项通过 / 8 个文件** | 原 105 项 + `tests/unit/aiReview.test.ts` 7 项（只读保护、证据类型、未授权不发图、视觉未配置/失败降级、分屏/流程意图提示词等）；`recording 28`、`aiClient 11`、`aiReview 7`、`shared 19`、`iteration2 17`、`db 7`、`export 规则 15`、`export 服务 8` |
+| 主 E2E `test:e2e` | 42/42 | 开发版、打包版、安装版均通过 |
+| AI E2E `test:e2e:ai` | 25/25 | 开发版、打包版、安装版均通过 |
+| 导出 E2E `test:e2e:export` | 41/41 | 开发版、打包版、安装版均通过 |
+| 录制增强 E2E `test:e2e:recording` | 35/35 | 开发版、打包版、安装版均通过 |
+| **AI 帮检查 E2E `test:e2e:review`** | **35/35** | 新增，开发版、打包版、安装版均通过；内置本地 mock OpenAI 兼容服务（文本 + 多模态） |
+| 彩排 `test:rehearsal` | 42/42 | 打包版 35,111 ms（热键 33/28/29/68 ms；内存均值 621.3 MB；CPU 整机约 0.7%；空闲 699.6 MB）；安装版 33,827 ms（37/22/17/58 ms；613.2 MB；CPU 0.4%；空闲 686.4 MB）。均为备用热键模式（安装版/默认热键被占用） |
+
+`test:e2e:review` 的 35 项断言：设置页保存文本/视觉模型并测试视觉连接（mock 收到握手且带 1 张图）→ 打开 AI 帮检查默认整篇、默认不授权 → 仅文字检查（只发 1 次 `review-text`，无图片、不发视觉请求；A/B/D 已检查、C 未检查并说明“尚未同意发送截图给视觉模型”；能区分文字基据/推断；只读基线前后一致、`ai_runs` 不增加）→ 定位步骤（关闭弹窗并选中对应步骤）→ 仅当前步骤 + 勾选授权（发 1 次文字请求与 1 次视觉请求 `mock-vl`、带 Key、`imageCount=1` 且为 `data:image/png;base64,`；C 显示已核对 1/1 张图；出现图片依据/视觉发现；只读保持）→ 关闭 AI 后打开弹窗显示不可用原因、开始按钮禁用且零请求 → 0 页面错误。结果：`docs/evidence/iter-5/review/review-e2e-result.json`：`passed=35`、`mockRequests=4`（`handshake:1, review-text:2, review-vision:1`）、`errors=[]`（安装版；打包版与开发版同样 35/35）。
+
+> mock 仅验证请求协议、授权开关、数据最小化、结构化结果渲染、错误与降级；不代表真实模型识别截图的能力。
+
+### 14.3 打包、覆盖安装与核验
+
+- `npm run package` 成功：`release/WindowRecipe-1.0.0-x64-setup.exe` **128,826,910 字节**，2026-12-18 21:00:26，SHA-256 `E26536B38DC4EAC6D8333CBA7C8C31A14E499882192170E8E129519117F0A5FF`。
+- `release/win-unpacked/resources/UiaHelper.exe` SHA-256 `9B656B56126097F500D5D4899B46FBB5BAB820FE9DCE29AD0BFDA886572C4608`（UIA 助手源码本轮未改，重编后哈希随构建变化；此前的 24C3D7…/6E50…/9B65… 等为历史构建）。
+- 静默覆盖安装（`/S`）退出码 0 到 `C:\Users\王骐\AppData\Local\Programs\WindowRecipe`；安装版 `WindowRecipe.exe` SHA-256 `F707FA697FA3A998BD470D38613CA5DC9A3148B5F547225FA655EC1DE0B7F9F8` 与 `win-unpacked` 一致；安装版 `UiaHelper.exe` 哈希同上；`icon.png`/`tray.png`/`tray@1.5x.png` 哈希与仓库一致。产品版本仍 1.0.0.0。
+- 安装版 exe 上重跑：主 E2E 42/42、AI E2E 25/25、导出 E2E 41/41、录制增强 E2E 35/35、AI 帮检查 E2E 35/35、彩排 42/42。全部使用隔离/临时数据目录与自建靶机，未改写真实用户默认数据；本轮无数据库迁移（schema 仍 v4）。无遗留应用进程。
+
+### 14.4 开发过程修复与偏差
+
+- E2E 首跑使用过期 `out/` 构建导致视觉字段缺失 → 重建后通过；后续打包/安装版使用最终构建复验。
+- `tests/e2e/run-e2e-review.mjs` 未使用变量导致 lint 失败 → 修正后 `format:check`/`lint`/`typecheck`/`build`/verify 全部通过。
+- TypeScript 属性名（`selectedStepId` → `selectedId`）、单测夹具（`context`、`visionRuntimeConfig=null`、`evidenceType` 默认值、期望文本）均已在提交前修正。
+- 不可用态截图曾因弹窗淡入动画发虚 → E2E 等待 450 ms；最终界面证据取自安装版运行产物。
+- 提示词与隐私文案经两轮修订：明确分屏/多窗口/流程中间瞬间不可作为“缺失/失败”依据；界面与 README 规则 6 同步为“初稿不发送截图，AI 帮检查经逐次授权才向视觉模型发送烘焙图”；历史迭代文档不改。
+- 更早讨论但**本轮未实现**：AI 教程级结构建议（合并/拆分/补步骤建议）与质量总览面板。本轮只交付“AI 帮检查”（只读审校，视觉核对为可选授权）；不含自动重写、检查历史、OCR、本地图像识别。
+
+### 14.5 边界与未验证项（不得略过）
+
+1. **真实外部 AI 与真实视觉模型未验收**：所有 AI 相关测试使用本地 mock HTTP 服务；实际文本/视觉供应商对多模态消息格式、严格 JSON、超时与限流的支持可能与 mock 有差异。用户需自行配置可用接口并手动验证。
+2. **结论依赖模型判断**：可能漏报或误报；`inference` 与“无法确认”是低置信提示，不是确定性结论。空结果只表示模型未发现明显问题，不代表教程不存在错误。
+3. **视觉范围限制**：最多 40 步文本检查、15 张视觉图；超出部分明确标记未检查；仅操作后帧、仅烘焙后的图和步骤文字；截图只覆盖单一瞬间，分屏/多窗口/多显示器未验收；操作前帧不发送。
+4. **只读且不落库**：结果只在内存弹窗，关闭即消失；无历史、无导出、无一键修改；保存状态不受检查影响；步骤被并发修改时快照可能稍旧（打开前会等待保存），界面不保证实时同步。
+5. **无 OCR/本地识别**：未配置视觉模型时不做任何图片判断，不用文本推断假装图文核对；视觉模型失败/超时/非法 JSON 显示未完成原因，不编造结果。
+6. **界面/兼容**：窄屏、1024px 最小宽度、多 DPI/多显示器的逐像素走查未做；沿用纯文本单步与整篇检查，不提供跨步骤自动分批合并。
+7. **历史遗留不变**：作者本人 3 分钟演示视频、5 分钟人工口述彩排与最终五件套文档定稿仍待完成；全新 Windows 测试账户/VM、多显示器/长时稳定性、崩溃恢复、第三方应用控件名可读性、超大导出/磁盘不足等仍在未验收清单。真实默认数据目录未被本轮自动化测试打开。
+8. **安装包不签名**；`release/` 未纳入 Git 仓库。
+
+### 14.6 复现与证据索引
+
+- 复现：`npm run verify`；`npm run test:e2e:review`；`npm run test:e2e`；`npm run test:e2e:ai`；`npm run test:e2e:export`；`npm run test:e2e:recording`；打包版/安装版通过 `WR_E2E_EXE` 指向 `release/win-unpacked/WindowRecipe.exe` 或 `%LOCALAPPDATA%\Programs\WindowRecipe\WindowRecipe.exe` 并设置独立 `WR_E2E_OUT`；彩排用 `WR_REHEARSAL_EXE`、`WR_REHEARSAL_ALT_HOTKEYS=1`、`WR_REHEARSAL_EVID`。
+- 证据目录：`docs/evidence/iter-5/`（`review/` 4 张应用内截图 + `review-e2e-result.json`；`rehearsal/` 打包版与安装版结果 JSON；`logs/` 各套 verify/E2E/彩排/打包日志；`summary.txt`）。完整桌面录屏/彩排截图与 `_work/` 原始产物不入库；实现说明见 `docs/iterations/iter-5-ai-review.md`。

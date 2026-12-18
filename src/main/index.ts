@@ -29,6 +29,7 @@ import { StepService } from './services/stepService';
 import { AiClient } from './services/ai/aiClient';
 import { AiSettingsService } from './services/ai/aiSettingsService';
 import { AiDraftService } from './services/ai/aiDraftService';
+import { AiReviewService } from './services/ai/aiReview';
 import { PrecheckService } from './services/export/precheckService';
 import { ExportService } from './services/export/exportService';
 import { ElectronBaker, ElectronPdfRenderer } from './services/export/electronExportRuntime';
@@ -647,15 +648,24 @@ async function bootstrap(): Promise<void> {
     paths,
     isAiRunning: (tutorialId) => aiDraft.getProgress(tutorialId)?.status === 'running',
   });
+  const exportBaker = new ElectronBaker({
+    preloadPath: preloadPath(),
+    loadBakePage: (win) => loadRenderer(win, '/bake'),
+  });
+  const aiReview = new AiReviewService({
+    tutorials: tutorialRepo,
+    steps: stepRepo,
+    settings: aiSettings,
+    client: aiClient,
+    baker: exportBaker,
+    assetsDir: paths.assetsDir,
+  });
   exportService = new ExportService({
     precheck: precheckService,
     jobs: new ExportJobRepository(db),
     tutorials: tutorialRepo,
     paths,
-    baker: new ElectronBaker({
-      preloadPath: preloadPath(),
-      loadBakePage: (win) => loadRenderer(win, '/bake'),
-    }),
+    baker: exportBaker,
     pdf: new ElectronPdfRenderer({
       loadHtmlFile: (win, filePath) => win.loadFile(filePath),
     }),
@@ -709,6 +719,7 @@ async function bootstrap(): Promise<void> {
     steps: stepService,
     ai: aiDraft,
     aiSettings,
+    aiReview,
     aiRuns,
     export: exportService,
     recordingPrefs: {

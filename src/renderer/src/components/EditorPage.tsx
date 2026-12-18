@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
+  Bot,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -41,6 +42,7 @@ import {
 import { ErrorBanner, LoadingBlock, NoticeBanner, Spinner } from './Bits';
 import { Modal } from './Modal';
 import { ExportDialog } from './ExportDialog';
+import { AiReviewDialog } from './AiReviewDialog';
 import { RichTextEditor, type SelectionInfo } from './RichTextEditor';
 import { AnnotationEditor } from './AnnotationEditor';
 
@@ -197,6 +199,7 @@ export function EditorPage(): ReactNode {
   const [splitOpen, setSplitOpen] = useState(false);
   const [splitOffset, setSplitOffset] = useState(0);
   const [exportOpen, setExportOpen] = useState(false);
+  const [aiReviewOpen, setAiReviewOpen] = useState(false);
   const [frame, setFrame] = useState<'after' | 'before'>('after');
 
   const [dragId, setDragId] = useState<string | null>(null);
@@ -536,6 +539,19 @@ export function EditorPage(): ReactNode {
     const allowed = await withCleanDraft();
     if (!allowed) return;
     setExportOpen(true);
+  }
+
+  async function openAiReview(): Promise<void> {
+    if (busy !== null || editingLocked) return;
+    setError(null);
+    const allowed = await withCleanDraft();
+    if (!allowed) return;
+    setAiReviewOpen(true);
+  }
+
+  function locateReviewStep(stepId: string): void {
+    setAiReviewOpen(false);
+    void selectStep(stepId);
   }
 
   async function ensureExportable(): Promise<boolean> {
@@ -1180,6 +1196,17 @@ export function EditorPage(): ReactNode {
           )}
           <button
             type="button"
+            className="btn ghost small"
+            onClick={() => void openAiReview()}
+            disabled={busy !== null || editingLocked || steps.length === 0}
+            title="让 AI 只读检查教程的事实、完整性、表达与（可选）图文一致性；不会修改任何内容。"
+            data-testid="open-ai-review"
+          >
+            <Bot size={14} aria-hidden="true" />
+            AI 帮检查
+          </button>
+          <button
+            type="button"
             className="btn soft small"
             onClick={() => void startManualDraft()}
             disabled={aiRunning || busy !== null || editingLocked || steps.length === 0}
@@ -1764,14 +1791,17 @@ export function EditorPage(): ReactNode {
                 <p className="ed2-warn">
                   AI 尚未配置或未启用。当前所有步骤都保留本地模板，教程仍可正常编辑与确认。
                 </p>
-                <Link to="/settings" className="btn ghost small">
-                  前往“快捷键 / AI 助手”设置
+                <Link to="/ai" className="btn ghost small">
+                  前往“AI 助手”设置
                 </Link>
               </>
             ) : (
               <p className="muted small">
                 点击“生成 AI 初稿”后，AI
-                会在后台改写仍是草稿且未被人工编辑的纯文本步骤；只发送事件摘要与步骤文字，不发送截图。失败、超时或输出不合格的批次会保留本地模板，人工编辑和已确认的步骤会被跳过。
+                会在后台改写仍是草稿且未被人工编辑的纯文本步骤；只发送事件摘要与步骤文字，
+                <strong>AI 初稿不发送截图</strong>
+                。失败、超时或输出不合格的批次会保留本地模板，人工编辑和已确认的步骤会被跳过。需要核对截图时，请使用顶部“AI
+                帮检查”并显式授权。
               </p>
             )}
             <p className="muted small">
@@ -1818,6 +1848,16 @@ export function EditorPage(): ReactNode {
         onClose={() => setExportOpen(false)}
         onLocateStep={locateExportStep}
         onBeforeStart={ensureExportable}
+      />
+
+      <AiReviewDialog
+        open={aiReviewOpen}
+        tutorialId={tutorialId}
+        steps={steps}
+        selectedStepId={selectedId}
+        aiSettings={aiSettings}
+        onClose={() => setAiReviewOpen(false)}
+        onLocateStep={locateReviewStep}
       />
 
       <Modal

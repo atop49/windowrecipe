@@ -1,0 +1,14 @@
+{
+  "startedAt": "2026-12-18T13:03:20.594Z",
+  "finishedAt": "2026-12-18T13:03:26.451Z",
+  "passed": 35,
+  "tutorialId": "tut_u30wq6ietc9s",
+  "steps": 2,
+  "mockRequests": 4,
+  "mockKinds": {
+    "handshake": 1,
+    "review-text": 2,
+    "review-vision": 1
+  },
+  "errors": []
+}

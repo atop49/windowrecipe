@@ -1076,6 +1076,390 @@ body.hud-mode #root {
   margin: 0;
 }
 
+/* ---------- AI 帮检查（只读审校） ---------- */
+
+.ai-review {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--ink);
+  font-size: 13.5px;
+}
+
+.ai-review-intro {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.75;
+}
+
+.ai-review-unavailable {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid #f0c7be;
+  border-radius: 12px;
+  background: var(--danger-soft);
+  color: #8f2a20;
+}
+
+.ai-review-unavailable p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.ai-review-unavailable a {
+  align-self: flex-start;
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+
+.ai-review-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.ai-review-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ai-review-label {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.ai-review-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ai-scope-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ai-scope-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+
+.ai-scope-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ai-review-vision {
+  padding-top: 12px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.ai-review-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.ai-review-vision.disabled .ai-review-check {
+  cursor: default;
+}
+
+.ai-review-check input {
+  margin-top: 3px;
+}
+
+.ai-review-check span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ai-review-check small {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.ai-review-privacy {
+  margin: 8px 0 0;
+  color: var(--muted-2);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.ai-review-running {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #cdd6ff;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: #2d3d8f;
+}
+
+.ai-review-running p {
+  margin: 4px 0 0;
+  line-height: 1.65;
+  font-size: 12.5px;
+}
+
+.ai-review-result {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ai-review-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.ai-review-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ai-review-coverage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ai-cov {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.ai-cov-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ai-cov-head strong {
+  font-size: 13px;
+}
+
+.ai-cov-status {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.ai-cov-checked .ai-cov-status {
+  background: #e9f6ee;
+  color: #1d7042;
+}
+
+.ai-cov-skipped .ai-cov-status {
+  background: #f1f3f7;
+  color: #5c6576;
+}
+
+.ai-cov-failed .ai-cov-status {
+  background: var(--danger-soft);
+  color: #9c2e24;
+}
+
+.ai-cov-partial .ai-cov-status {
+  background: var(--amber-soft);
+  color: #81520f;
+}
+
+.ai-cov p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.ai-cov small {
+  color: var(--muted-2);
+  font-size: 11.5px;
+}
+
+.ai-review-empty {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.ai-review-empty p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.ai-findings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-finding {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.ai-finding-high {
+  border-left-color: #c13b30;
+}
+
+.ai-finding-medium {
+  border-left-color: #b67a22;
+}
+
+.ai-finding-low {
+  border-left-color: #8391ab;
+}
+
+.ai-finding-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.ai-sev,
+.ai-cat,
+.ai-evi {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.ai-sev-high {
+  background: var(--danger-soft);
+  color: #9c2e24;
+}
+
+.ai-sev-medium {
+  background: var(--amber-soft);
+  color: #81520f;
+}
+
+.ai-sev-low {
+  background: #eef1f6;
+  color: #4b566b;
+}
+
+.ai-cat {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.ai-evi-text {
+  background: #eef4ef;
+  color: #2e6a48;
+}
+
+.ai-evi-image {
+  background: #eaf1fb;
+  color: #285b9c;
+}
+
+.ai-evi-inference {
+  background: #f4effa;
+  color: #6a3f9a;
+}
+
+.ai-finding-step {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ai-finding-locate {
+  flex-shrink: 0;
+}
+
+.ai-finding-summary {
+  margin: 0;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.ai-finding-suggestion {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.ai-finding-excerpt {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0 6px 6px 0;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.ai-review-disclaimer {
+  margin: 0;
+  color: var(--muted-2);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.ai-review-foot-note {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-width: 620px) {
+  .ai-review-coverage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* ---------- 窄屏适配 ---------- */
 
 @media (max-width: 1180px) {

@@ -9,11 +9,13 @@ import type { HotkeyService } from './services/hotkeyService';
 import type { StepService } from './services/stepService';
 import type { AiDraftService } from './services/ai/aiDraftService';
 import type { AiSettingsService } from './services/ai/aiSettingsService';
+import type { AiReviewService } from './services/ai/aiReview';
 import type { AiRunRepository } from './db/aiRunRepository';
 import type { ExportService } from './services/export/exportService';
 import { PURGE_CONFIRMATION, TUTORIAL_ID_RE, type TutorialService } from './services/tutorialService';
 import type {
   AiSettingsPatch,
+  AiReviewInput,
   ExportStartInput,
   StepContentPatch,
   StepMergeInput,
@@ -29,6 +31,7 @@ export interface IpcDependencies {
   steps: StepService;
   ai: AiDraftService;
   aiSettings: AiSettingsService;
+  aiReview: AiReviewService;
   aiRuns: AiRunRepository;
   export: ExportService;
   recordingPrefs: {
@@ -108,6 +111,19 @@ const aiSettingsPatchSchema = z
     sendWindowTitle: z.boolean().optional(),
     apiKey: z.string().max(500).optional(),
     clearKey: z.boolean().optional(),
+    visionBaseUrl: z.string().max(500).optional(),
+    visionModel: z.string().max(100).optional(),
+    visionApiKey: z.string().max(500).optional(),
+    clearVisionKey: z.boolean().optional(),
+  })
+  .strict();
+
+const aiReviewInputSchema = z
+  .object({
+    tutorialId: z.string().regex(TUTORIAL_ID_RE),
+    scope: z.enum(['tutorial', 'step']),
+    stepId: stepIdSchema.optional(),
+    allowScreenshots: z.boolean().optional(),
   })
   .strict();
 const aiRunsListSchema = z
@@ -306,6 +322,10 @@ export function registerIpc(deps: IpcDependencies): void {
     deps.aiSettings.update(parseWith(aiSettingsPatchSchema, patch, 'AI 设置') as AiSettingsPatch),
   );
   handle(IPC.aiTestConnection, () => deps.aiSettings.testConnection());
+  handle(IPC.aiTestVisionConnection, () => deps.aiSettings.testVisionConnection());
+  handle(IPC.aiReview, (input) =>
+    deps.aiReview.review(parseWith(aiReviewInputSchema, input, 'AI 检查参数') as AiReviewInput),
+  );
   handle(IPC.aiGenerateDraft, (tutorialId) =>
     deps.ai.startManualDraft(parseWith(idSchema, tutorialId, '教程编号')),
   );
