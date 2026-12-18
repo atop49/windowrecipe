@@ -1,0 +1,40 @@
+{
+  "startedAt": "2026-12-18T15:19:14.283Z",
+  "finishedAt": "2026-12-18T15:19:21.747Z",
+  "passed": 31,
+  "tutorialId": "tut_2o4w68fza6wk",
+  "steps": 8,
+  "mockRequests": [
+    {
+      "kind": "deep",
+      "imageCount": 0,
+      "scopeSteps": 8
+    },
+    {
+      "kind": "observe",
+      "imageCount": 1,
+      "scopeSteps": 0
+    },
+    {
+      "kind": "deep",
+      "imageCount": 0,
+      "scopeSteps": 1
+    },
+    {
+      "kind": "observe",
+      "imageCount": 1,
+      "scopeSteps": 0
+    },
+    {
+      "kind": "deep",
+      "imageCount": 0,
+      "scopeSteps": 0
+    },
+    {
+      "kind": "deep",
+      "imageCount": 0,
+      "scopeSteps": 0
+    }
+  ],
+  "errors": []
+}

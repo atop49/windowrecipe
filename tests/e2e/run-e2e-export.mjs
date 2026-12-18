@@ -228,6 +228,41 @@ try {
   );
   check(detail.steps[6].sensitiveReview === 'masked', '第 7 步为已打码（示例马赛克）');
 
+  phase('每步多图：追加图片 → 状态回退 → 重新确认');
+  const extraImageDataUrl = `data:image/png;base64,${fs
+    .readFileSync(path.join(root, 'resources/samples/excel-files.png'))
+    .toString('base64')}`;
+  const firstBeforeAdd = detail.steps[0];
+  const withExtra = await call(
+    'steps.addImage',
+    firstBeforeAdd.id,
+    firstBeforeAdd.revision,
+    extraImageDataUrl,
+  );
+  check(
+    withExtra.images?.length === 2 && withExtra.revision === firstBeforeAdd.revision + 1,
+    '第 1 步成功追加第二张图片（修订号 +1）',
+  );
+  check(
+    withExtra.workflowState === 'edited' &&
+      withExtra.sensitiveReview === 'unchecked' &&
+      withExtra.confirmedAt === null,
+    '追加图片后自动回到未确认/未自查状态',
+  );
+  let firstAfterAdd = withExtra;
+  if (firstAfterAdd.sensitiveReview !== 'none') {
+    await call('steps.setSensitive', firstAfterAdd.id, firstAfterAdd.revision, 'none');
+    firstAfterAdd = (await call('tutorials.get', id)).steps[0];
+  }
+  if (firstAfterAdd.workflowState !== 'confirmed') {
+    await call('steps.confirm', firstAfterAdd.id, firstAfterAdd.revision);
+  }
+  detail = await call('tutorials.get', id);
+  check(
+    detail.steps[0].images?.length === 2 && detail.steps[0].workflowState === 'confirmed',
+    '多图步骤重新确认后通过预检',
+  );
+
   await openDialog();
   check((await dialog().locator('[data-testid="export-start"]').count()) === 1, '全部确认后出现开始导出按钮');
   await selectFormat('HTML');
@@ -237,8 +272,19 @@ try {
   const html = fs.readFileSync(htmlPath, 'utf8');
   check(html.startsWith('<!doctype html>'), 'HTML 产物为自包含单文件');
   check(!/<script\b/i.test(html), 'HTML 不含脚本');
-  check((html.match(/data:image\/png;base64,/g) || []).length >= 8, 'HTML 内嵌 8 张烘焙 PNG');
+  check(
+    (html.match(/data:image\/png;base64,/g) || []).length >= 9,
+    'HTML 内嵌 9 张烘焙 PNG（含第 1 步两张图）',
+  );
   check(html.includes('Content-Security-Policy'), 'HTML 带 CSP');
+  check(
+    html.includes('background: #ffffff') &&
+      html.includes('color: #131926') &&
+      html.includes('#4c64e8') &&
+      !html.includes('#0F766E') &&
+      !html.includes('#1D4E45'),
+    'HTML 导出采用白底深蓝黑主题（#131926 / #4c64e8），不含旧墨绿色',
+  );
   check(
     html.includes('class="comments"') &&
       html.includes('生产项目建议固定版本号') &&
@@ -246,7 +292,10 @@ try {
       !html.includes('<canvas'),
     'HTML 保留批注文本，标注文字仅存在于烘焙后的图片中',
   );
-  check((html.match(/<figure class="screenshot">/g) || []).length === 8, 'HTML 含 8 个步骤截图图块');
+  check(
+    (html.match(/<figure class="screenshot">/g) || []).length === 9,
+    'HTML 含 9 个截图图块（第 1 步逐图输出两张）',
+  );
   check(
     htmlJob.warnings.some((line) => line.startsWith('WARN-01:')),
     '警告项（模板文案）写入导出记录',
@@ -302,13 +351,15 @@ try {
   check(md.includes('**pip install requests**'), 'Markdown 相邻同格式文本合并为一个加粗片段');
   check(md.includes('> **批注 [1]**：'), 'Markdown 保留批注引用（可读降级）');
   check(
-    md.includes('python -m venv .venv') && md.includes('.assets/step-01.png'),
-    'Markdown 图片使用相对 assets 链接',
+    md.includes('python -m venv .venv') &&
+      md.includes('.assets/step-01-01.png') &&
+      md.includes('.assets/step-01-02.png'),
+    'Markdown 多图使用相对 assets 链接（第 1 步 01/02 两张）',
   );
   const mdAssets = mdJob.filePath.replace(/\.md$/, '.assets');
   check(
-    fs.existsSync(mdAssets) && fs.readdirSync(mdAssets).filter((f) => f.endsWith('.png')).length === 8,
-    'Markdown 伴生 8 张烘焙 PNG',
+    fs.existsSync(mdAssets) && fs.readdirSync(mdAssets).filter((f) => f.endsWith('.png')).length === 9,
+    'Markdown 伴生 9 张烘焙 PNG',
   );
   check(
     mdJob.warnings.some((line) => line.startsWith('MD-COLOR:')) &&
@@ -322,6 +373,10 @@ try {
   const pdfJob = await startExportAndWait('pdf');
   check(pdfJob.status === 'completed', 'PDF 导出完成（真实 printToPDF）');
   const pdf = fs.readFileSync(pdfJob.filePath);
+  // 保留一份导出产物用于人工目检与文档证据（临时数据目录随后会被清理）。
+  fs.copyFileSync(htmlPath, path.join(artifacts, 'export-sample.html'));
+  fs.copyFileSync(mdJob.filePath, path.join(artifacts, 'export-sample.md'));
+  fs.copyFileSync(pdfJob.filePath, path.join(artifacts, 'export-sample.pdf'));
   check(pdf.subarray(0, 5).toString('latin1') === '%PDF-', 'PDF 文件头有效');
   check(pdf.length > 100000, `PDF 体积合理（${pdf.length} 字节，含烘焙图片）`);
   const jobs = await call('export.history', id);

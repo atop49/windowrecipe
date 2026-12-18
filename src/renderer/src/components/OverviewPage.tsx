@@ -21,6 +21,7 @@ const RUN_KIND_LABEL: Record<AiRunRecord['kind'], string> = {
   cover: '封面/摘要',
   review: 'AI 帮检查',
   organize: '整理建议',
+  deep_draft: '深度成稿',
 };
 
 const RUN_STATUS_LABEL: Record<AiRunRecord['status'], string> = {

@@ -250,6 +250,60 @@ INSERT INTO ai_runs_v5 (id, tutorial_id, kind, provider, model, prompt_version, 
 DROP TABLE ai_runs;
 ALTER TABLE ai_runs_v5 RENAME TO ai_runs;
 CREATE INDEX idx_ai_runs_tutorial ON ai_runs(tutorial_id, created_at DESC);
+    `,
+  },
+  {
+    version: 6,
+    name: 'step_images_and_deep_draft',
+    sql: `
+CREATE TABLE step_images (
+  id TEXT PRIMARY KEY,
+  step_id TEXT NOT NULL REFERENCES steps(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('capture', 'added')),
+  file_path TEXT NOT NULL,
+  width INTEGER NOT NULL CHECK (width > 0),
+  height INTEGER NOT NULL CHECK (height > 0),
+  sort_order INTEGER NOT NULL CHECK (sort_order >= 0),
+  annotation_json TEXT NOT NULL CHECK (json_valid(annotation_json)),
+  before_file_path TEXT,
+  before_width INTEGER,
+  before_height INTEGER,
+  created_at INTEGER NOT NULL
+);
+INSERT INTO step_images (id, step_id, kind, file_path, width, height, sort_order, annotation_json,
+  before_file_path, before_width, before_height, created_at)
+  SELECT 'img_' || lower(substr(hex(randomblob(6)), 1, 12)), id, 'capture', screenshot_path,
+    image_width, image_height, 0, annotation_json,
+    json_extract(context_json, '$.beforeScreenshotPath'),
+    json_extract(context_json, '$.beforeImageWidth'),
+    json_extract(context_json, '$.beforeImageHeight'), created_at
+  FROM steps WHERE screenshot_path IS NOT NULL;
+CREATE INDEX idx_step_images_step ON step_images(step_id, sort_order);
+ALTER TABLE step_revisions ADD COLUMN images_json TEXT;
+CREATE TABLE ai_runs_v6 (
+  id TEXT PRIMARY KEY,
+  tutorial_id TEXT NOT NULL REFERENCES tutorials(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('draft', 'cover', 'review', 'organize', 'deep_draft')),
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  prompt_version TEXT NOT NULL,
+  requested_steps INTEGER NOT NULL DEFAULT 0,
+  succeeded_steps INTEGER NOT NULL DEFAULT 0,
+  fallback_steps INTEGER NOT NULL DEFAULT 0,
+  images_sent INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed', 'cancelled')),
+  latency_ms INTEGER,
+  error_code TEXT,
+  created_at INTEGER NOT NULL,
+  finished_at INTEGER
+);
+INSERT INTO ai_runs_v6 (id, tutorial_id, kind, provider, model, prompt_version, requested_steps,
+  succeeded_steps, fallback_steps, images_sent, status, latency_ms, error_code, created_at, finished_at)
+  SELECT id, tutorial_id, kind, provider, model, prompt_version, requested_steps,
+    succeeded_steps, fallback_steps, 0, status, latency_ms, error_code, created_at, finished_at FROM ai_runs;
+DROP TABLE ai_runs;
+ALTER TABLE ai_runs_v6 RENAME TO ai_runs;
+CREATE INDEX idx_ai_runs_tutorial ON ai_runs(tutorial_id, created_at DESC);
 `,
   },
 ];

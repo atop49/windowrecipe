@@ -1,6 +1,7 @@
 import type { RichTextDoc } from '../schemas/richText';
 import type { Step } from '../schemas/step';
 import { countEffectiveMasks } from '../schemas/annotation';
+import { effectiveImages } from '../schemas/stepImage';
 
 /** 是否仅包含普通段落与无格式文本（纯文本步骤才能被 AI 批量写回）。 */
 export function isPlainRichText(doc: RichTextDoc): boolean {
@@ -38,25 +39,25 @@ export interface ConfirmIssue {
  */
 export function confirmIssues(step: Step, screenshotReadable: boolean): ConfirmIssue[] {
   const issues: ConfirmIssue[] = [];
+  const images = effectiveImages(step);
+  const masks = images.reduce((sum, image) => sum + countEffectiveMasks(image.annotation), 0);
+  const hasMosaic = images.some((image) => image.annotation.shapes.some((shape) => shape.type === 'mosaic'));
   if (!step.title.trim()) issues.push({ field: 'title', message: '步骤标题不能为空。' });
   if (!step.plainText.trim())
     issues.push({ field: 'content', message: '步骤正文不能为空，请先补充操作描述。' });
-  if (!step.screenshotPath) {
-    issues.push({ field: 'screenshot', message: '这一步缺少截图，请补全后再确认。' });
+  if (images.length === 0) {
+    issues.push({ field: 'screenshot', message: '这一步还没有图片，请添加图片或替换截图后再确认。' });
   } else if (!screenshotReadable) {
-    issues.push({ field: 'screenshot', message: '这一步的截图文件不存在或无法读取，请替换截图。' });
+    issues.push({ field: 'screenshot', message: '这一步有图片文件不存在或无法读取，请替换或删除后再确认。' });
   }
   if (step.sensitiveReview === 'unchecked') {
     issues.push({
       field: 'sensitive',
       message: '尚未完成敏感信息自查：请选择“无敏感信息”或打码后标记“已打码”。',
     });
-  } else if (step.sensitiveReview === 'masked' && countEffectiveMasks(step.annotation) < 1) {
+  } else if (step.sensitiveReview === 'masked' && masks < 1) {
     issues.push({ field: 'sensitive', message: '已声明打码，但没有找到有效的马赛克/遮挡区域。' });
-  } else if (
-    step.sensitiveReview === 'none' &&
-    step.annotation.shapes.some((shape) => shape.type === 'mosaic')
-  ) {
+  } else if (step.sensitiveReview === 'none' && hasMosaic) {
     issues.push({ field: 'sensitive', message: '步骤中存在打码区域，不能声明“无敏感信息”。' });
   }
   return issues;

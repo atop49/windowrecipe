@@ -15,6 +15,7 @@ import {
   type AppInfo,
   type BakeRequest,
   type BakeResponse,
+  type DeepDraftSuggestion,
   type ExportFormat,
   type ExportJobView,
   type ExportProgress,
@@ -129,6 +130,12 @@ const api: WindowRecipeApi = {
       ipcRenderer.invoke(IPC.stepRollback, id, revisionId, baseRevision) as Promise<Result<Step>>,
     replaceScreenshot: (input: StepReplaceScreenshotInput) =>
       ipcRenderer.invoke(IPC.stepReplaceScreenshot, input) as Promise<Result<Step>>,
+    addImage: (stepId: string, baseRevision: number, dataUrl: string) =>
+      ipcRenderer.invoke(IPC.stepAddImage, stepId, baseRevision, dataUrl) as Promise<Result<Step>>,
+    removeImage: (stepId: string, baseRevision: number, imageId: string) =>
+      ipcRenderer.invoke(IPC.stepRemoveImage, stepId, baseRevision, imageId) as Promise<Result<Step>>,
+    reorderImages: (stepId: string, baseRevision: number, orderedIds: string[]) =>
+      ipcRenderer.invoke(IPC.stepReorderImages, stepId, baseRevision, orderedIds) as Promise<Result<Step>>,
     regenerate: (id: string, baseRevision: number) =>
       ipcRenderer.invoke(IPC.stepRegenerate, id, baseRevision) as Promise<Result<Step>>,
   },
@@ -143,6 +150,7 @@ const api: WindowRecipeApi = {
       ipcRenderer.invoke(IPC.aiReview, input) as Promise<Result<AiReviewResult>>,
     organize: (input: AiOrganizeInput) =>
       ipcRenderer.invoke(IPC.aiOrganize, input) as Promise<Result<AiOrganizeResult>>,
+    deepDraft: (input) => ipcRenderer.invoke(IPC.aiDeepDraft, input) as Promise<Result<DeepDraftSuggestion>>,
     applyOrganize: (input: AiOrganizeApplyInput) =>
       ipcRenderer.invoke(IPC.aiOrganizeApply, input) as Promise<Result<AiOrganizeApplyResult>>,
     generateDraft: (tutorialId: string) =>

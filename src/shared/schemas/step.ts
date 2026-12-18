@@ -6,6 +6,9 @@ import { stepContextSchema } from './context';
 import type { AnnotationJson } from './annotation';
 import type { RichTextDoc } from './richText';
 import type { StepContext } from './context';
+import { stepImageSchema, type StepImage } from './stepImage';
+
+export type { StepImage };
 
 export const actionTypeSchema = z.enum([
   'click',
@@ -37,6 +40,8 @@ export const stepSchema = z
     imageWidth: z.number().int().positive().nullable(),
     imageHeight: z.number().int().positive().nullable(),
     annotation: annotationJsonSchema,
+    /** 多图：每张图独立标注；旧测试数据/构造器可省略，服务与仓储会补齐。 */
+    images: z.array(stepImageSchema).max(8).optional(),
     workflowState: workflowStateSchema,
     aiState: aiStateSchema,
     textSource: textSourceSchema,

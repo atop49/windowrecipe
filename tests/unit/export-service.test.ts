@@ -249,7 +249,7 @@ describe('导出服务（真实预检 + SQLite + 假烘焙/PDF 端口）', () =>
     expect(done1.filePath).toBe(join(h.paths.exportsDir, '测试教程-20261217-0905.html'));
     expect(done1.errorCode).toBeNull();
     expect(bakedInputs).toHaveLength(1);
-    expect(bakedInputs[0]!.stepId).toBe('stp_export000000');
+    expect(bakedInputs[0]!.stepId).toContain('stp_export000000');
     expect(bakedInputs[0]!.width).toBe(8);
     const firstHtml = readFileSync(done1.filePath!, 'utf8');
     expect(firstHtml).toContain('<!doctype html>');
@@ -351,9 +351,9 @@ describe('导出服务（真实预检 + SQLite + 假烘焙/PDF 端口）', () =>
     expect(md).toContain('# 测试教程');
     expect(md).toContain('**点击 A**');
     expect(md).toContain('> **批注 [1]**：核对 A');
-    expect(md).toContain('测试教程-20261217-0905.assets/step-01.png');
+    expect(md).toContain('测试教程-20261217-0905.assets/step-01-01.png');
     const assets = join(h.paths.exportsDir, '测试教程-20261217-0905.assets');
-    expect(existsSync(join(assets, 'step-01.png'))).toBe(true);
+    expect(existsSync(join(assets, 'step-01-01.png'))).toBe(true);
     expect(existsSync(join(assets, 'step-02.png'))).toBe(false);
   });
 

@@ -12,6 +12,7 @@ import {
   GripVertical,
   History,
   ImageOff,
+  ImagePlus,
   RotateCcw,
   Save,
   ShieldCheck,
@@ -47,8 +48,10 @@ import { Modal } from './Modal';
 import { ExportDialog } from './ExportDialog';
 import { AiReviewDialog } from './AiReviewDialog';
 import { AiOrganizeDialog } from './AiOrganizeDialog';
+import { AiDeepDraftDialog } from './AiDeepDraftDialog';
 import { RichTextEditor, type SelectionInfo } from './RichTextEditor';
 import { AnnotationEditor } from './AnnotationEditor';
+import { effectiveImages } from '@shared/schemas/stepImage';
 
 interface Draft {
   title: string;
@@ -206,6 +209,10 @@ export function EditorPage(): ReactNode {
   const [aiReviewOpen, setAiReviewOpen] = useState(false);
   const [organizeOpen, setOrganizeOpen] = useState(false);
   const [frame, setFrame] = useState<'after' | 'before'>('after');
+  const [activeImageId, setActiveImageId] = useState<string | null>(null);
+  const activeImageRef = useRef<string | null>(null);
+  const imageFileRef = useRef<HTMLInputElement | null>(null);
+  const [deepDraftOpen, setDeepDraftOpen] = useState(false);
 
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -274,6 +281,9 @@ export function EditorPage(): ReactNode {
     setSavedAt(step.updatedAt);
     setError(null);
     setFrame('after');
+    const firstImage = effectiveImages(step)[0]?.id ?? null;
+    activeImageRef.current = firstImage;
+    setActiveImageId(firstImage);
     selectionRef.current = null;
   }
 
@@ -378,6 +388,7 @@ export function EditorPage(): ReactNode {
         title,
         richTextJson: lastDraft.rich,
         annotationJson: lastDraft.annotation,
+        imageId: activeImageRef.current ?? undefined,
       });
     };
   }, []);
@@ -442,6 +453,7 @@ export function EditorPage(): ReactNode {
           title,
           richTextJson: snapshot.rich,
           annotationJson: snapshot.annotation,
+          imageId: activeImageRef.current ?? undefined,
         }),
       );
       replaceStepInList(updated);
@@ -567,6 +579,37 @@ export function EditorPage(): ReactNode {
     setOrganizeOpen(true);
   }
 
+  async function openDeepDraft(): Promise<void> {
+    if (busy !== null || editingLocked) return;
+    setError(null);
+    const allowed = await withCleanDraft();
+    if (!allowed) return;
+    setDeepDraftOpen(true);
+  }
+
+  function handleDeepDraftStepApplied(updated: Step): void {
+    replaceStepInList(updated);
+    if (selectedIdRef.current === updated.id) {
+      baseRef.current = updated;
+      const current = draftRef.current;
+      if (current) {
+        const first = effectiveImages(updated)[0];
+        setDraftBoth({
+          title: updated.title,
+          rich: updated.richText,
+          annotation: first?.annotation ?? updated.annotation,
+        });
+      }
+      dirtyRef.current = false;
+      setSavedAt(Date.now());
+      setSaveState('saved');
+    }
+    setNotice({
+      tone: 'success',
+      text: `已应用 AI 深度初稿到「${updated.title}」，旧版本保留在历史记录中。请核对后重新确认本步。`,
+    });
+  }
+
   function handleOrganizeApplied(applied: AiOrganizeApplyResult, suggestion: AiOrganizeSuggestion): void {
     setOrganizeOpen(false);
     applySteps(applied.steps);
@@ -639,6 +682,109 @@ export function EditorPage(): ReactNode {
 
   function handleAnnotationChange(next: AnnotationJson): void {
     updateDraft((prev) => ({ ...prev, annotation: next }));
+  }
+
+  async function chooseImage(imageId: string): Promise<void> {
+    if (imageId === activeImageRef.current || editingLocked) return;
+    await flushSave();
+    if (dirtyRef.current || conflictRef.current) return;
+    const fresh = stepsRef.current.find((item) => item.id === selectedIdRef.current);
+    const image = fresh ? effectiveImages(fresh).find((item) => item.id === imageId) : undefined;
+    if (!image) return;
+    activeImageRef.current = imageId;
+    setActiveImageId(imageId);
+    setFrame('after');
+    const current = draftRef.current;
+    if (current) setDraftBoth({ ...current, annotation: image.annotation });
+  }
+
+  async function handleAddImageFile(file: File | null): Promise<void> {
+    if (!file || editingLocked || busy) return;
+    await flushSave();
+    if (dirtyRef.current || saveFailedRef.current || conflictRef.current) {
+      setError('请先解决当前保存问题，再添加图片。');
+      return;
+    }
+    const base = baseRef.current;
+    if (!base) return;
+    setBusy('add-image');
+    setError(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ''));
+        reader.onerror = () => reject(new Error('读取图片失败，请重试。'));
+        reader.readAsDataURL(file);
+      });
+      const updated = await unwrap(api.steps.addImage(base.id, base.revision, dataUrl));
+      replaceStepInList(updated);
+      baseRef.current = updated;
+      const images = effectiveImages(updated);
+      const added = images[images.length - 1];
+      if (added) {
+        activeImageRef.current = added.id;
+        setActiveImageId(added.id);
+        const current = draftRef.current;
+        if (current) setDraftBoth({ ...current, annotation: added.annotation });
+      }
+      setFrame('after');
+      setSavedAt(Date.now());
+      setSaveState('saved');
+    } catch (addErr) {
+      setError(errorText(addErr, '添加图片失败。'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleRemoveImage(): Promise<void> {
+    if (editingLocked || busy) return;
+    const base = baseRef.current;
+    const imageId = activeImageRef.current;
+    if (!base || !imageId) return;
+    if (!window.confirm('删除这张图片？对应的标注与批注会一并移除，旧版本仍保留在历史记录中。')) return;
+    await flushSave();
+    if (dirtyRef.current || saveFailedRef.current || conflictRef.current) return;
+    setBusy('remove-image');
+    setError(null);
+    try {
+      const updated = await unwrap(api.steps.removeImage(base.id, base.revision, imageId));
+      replaceStepInList(updated);
+      loadStep(updated);
+    } catch (removeErr) {
+      setError(errorText(removeErr, '删除图片失败。'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleMoveImage(direction: -1 | 1): Promise<void> {
+    if (editingLocked || busy) return;
+    const base = baseRef.current;
+    const imageId = activeImageRef.current;
+    const step = stepsRef.current.find((item) => item.id === base?.id);
+    if (!base || !imageId || !step) return;
+    const images = effectiveImages(step);
+    const index = images.findIndex((item) => item.id === imageId);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= images.length) return;
+    const ordered = images.map((item) => item.id);
+    [ordered[index], ordered[target]] = [ordered[target]!, ordered[index]!];
+    await flushSave();
+    if (dirtyRef.current || saveFailedRef.current || conflictRef.current) return;
+    setBusy('reorder-images');
+    setError(null);
+    try {
+      const updated = await unwrap(api.steps.reorderImages(base.id, base.revision, ordered));
+      replaceStepInList(updated);
+      baseRef.current = updated;
+      setSavedAt(Date.now());
+      setSaveState('saved');
+    } catch (moveErr) {
+      setError(errorText(moveErr, '调整图片顺序失败。'));
+    } finally {
+      setBusy(null);
+    }
   }
 
   function handleSelectionInfo(info: SelectionInfo): void {
@@ -1122,6 +1268,8 @@ export function EditorPage(): ReactNode {
     [selectedId, steps],
   );
   const selectedStep = selectedIndex >= 0 ? steps[selectedIndex] : undefined;
+  const selectedImages = selectedStep ? effectiveImages(selectedStep) : [];
+  const activeImage = selectedImages.find((image) => image.id === activeImageId) ?? selectedImages[0];
 
   if (loading) {
     return (
@@ -1249,6 +1397,17 @@ export function EditorPage(): ReactNode {
           >
             <Combine size={14} aria-hidden="true" />
             AI 整理建议
+          </button>
+          <button
+            type="button"
+            className="btn soft small"
+            onClick={() => void openDeepDraft()}
+            disabled={busy !== null || editingLocked || steps.length === 0}
+            title="结合整篇上下文、文字说明与（可选）截图，生成更完整的教程初稿建议；只生成建议，逐条确认后才应用。"
+            data-testid="open-ai-deep-draft"
+          >
+            <Sparkles size={14} aria-hidden="true" />
+            AI 深度成稿
           </button>
           <button
             type="button"
@@ -1566,10 +1725,30 @@ export function EditorPage(): ReactNode {
 
               <section className="ed2-section" aria-label="截图与标注">
                 <div className="ed2-section-head">
-                  <h4>截图与标注</h4>
+                  <h4>图片与标注</h4>
                   <div className="ed2-section-tools">
-                    {selectedStep.context.beforeScreenshotPath &&
-                    selectedStep.context.beforeScreenshotPath !== selectedStep.screenshotPath ? (
+                    <button
+                      type="button"
+                      className="btn ghost small"
+                      onClick={() => imageFileRef.current?.click()}
+                      disabled={opDisabled || editingLocked || selectedImages.length >= 8}
+                    >
+                      <ImagePlus size={14} aria-hidden="true" />
+                      添加图片
+                    </button>
+                    <input
+                      ref={imageFileRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      aria-label="选择要添加到本步骤的图片"
+                      className="visually-hidden"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0] ?? null;
+                        event.target.value = '';
+                        void handleAddImageFile(file);
+                      }}
+                    />
+                    {activeImage?.beforeFilePath && activeImage.beforeFilePath !== activeImage.filePath ? (
                       <div className="frame-switch" role="tablist" aria-label="截图帧切换">
                         <button
                           type="button"
@@ -1592,14 +1771,70 @@ export function EditorPage(): ReactNode {
                       </div>
                     ) : null}
                     <span className="muted small">
-                      {draft.annotation.shapes.length} 个标注 · 坐标以原图像素存储
+                      {selectedImages.length} 张图 · 当前图 {draft.annotation.shapes.length} 个标注
                     </span>
                   </div>
                 </div>
-                {frame === 'before' && selectedStep.context.beforeScreenshotPath ? (
+                {selectedImages.length > 0 ? (
+                  <div className="step-images-bar" role="tablist" aria-label="步骤图片列表">
+                    {selectedImages.map((image, index) => (
+                      <button
+                        key={image.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={image.id === activeImage?.id}
+                        className={`step-image-chip${image.id === activeImage?.id ? ' active' : ''}`}
+                        onClick={() => void chooseImage(image.id)}
+                        title={image.kind === 'added' ? '手动添加的图片' : '录制截图 / 操作结果图'}
+                      >
+                        <img src={api.assets.toUrl(image.filePath) ?? ''} alt={`第 ${index + 1} 张图片`} />
+                        <span>
+                          图 {index + 1}
+                          {index === 0 ? ' · 主图' : ''}
+                        </span>
+                      </button>
+                    ))}
+                    {activeImage ? (
+                      <div className="step-image-actions">
+                        <button
+                          type="button"
+                          className="btn ghost small"
+                          disabled={opDisabled || editingLocked || selectedImages[0]?.id === activeImage.id}
+                          onClick={() => void handleMoveImage(-1)}
+                          title="把当前图片前移"
+                        >
+                          前移
+                        </button>
+                        <button
+                          type="button"
+                          className="btn ghost small"
+                          disabled={
+                            opDisabled ||
+                            editingLocked ||
+                            selectedImages[selectedImages.length - 1]?.id === activeImage.id
+                          }
+                          onClick={() => void handleMoveImage(1)}
+                          title="把当前图片后移"
+                        >
+                          后移
+                        </button>
+                        <button
+                          type="button"
+                          className="btn danger small"
+                          disabled={opDisabled || editingLocked}
+                          onClick={() => void handleRemoveImage()}
+                        >
+                          <Trash2 size={13} aria-hidden="true" />
+                          删除此图
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+                {frame === 'before' && activeImage?.beforeFilePath ? (
                   <div className="ed2-before-frame">
                     <img
-                      src={api.assets.toUrl(selectedStep.context.beforeScreenshotPath ?? '') ?? ''}
+                      src={api.assets.toUrl(activeImage.beforeFilePath) ?? ''}
                       alt="操作前画面"
                       draggable={false}
                     />
@@ -1607,12 +1842,13 @@ export function EditorPage(): ReactNode {
                       操作前画面 · 仅作对照；图片标注和导出始终使用「操作后」的画面。
                     </p>
                   </div>
-                ) : selectedStep.screenshotPath ? (
+                ) : activeImage ? (
                   <AnnotationEditor
+                    key={activeImage.id}
                     annotation={draft.annotation}
-                    imageUrl={api.assets.toUrl(selectedStep.screenshotPath)}
-                    imageWidth={selectedStep.imageWidth}
-                    imageHeight={selectedStep.imageHeight}
+                    imageUrl={api.assets.toUrl(activeImage.filePath)}
+                    imageWidth={activeImage.width}
+                    imageHeight={activeImage.height}
                     onChange={handleAnnotationChange}
                     disabled={editingLocked}
                   />
@@ -1620,9 +1856,9 @@ export function EditorPage(): ReactNode {
                   <div className="ed2-no-shot">
                     <ImageOff size={22} aria-hidden="true" />
                     <div>
-                      <strong>本步没有截图</strong>
+                      <strong>本步没有图片</strong>
                       <p className="muted small">
-                        合并后的步骤沿用主步骤截图；拆分出的新步骤也不带截图。导出的预检会把缺少截图的步骤列为阻断项。
+                        拆分出的新步骤不带图片；可用上方“添加图片”自行补充。导出的预检会把缺少图片的步骤列为阻断项。
                       </p>
                     </div>
                   </div>
@@ -1913,6 +2149,22 @@ export function EditorPage(): ReactNode {
         onClose={() => setOrganizeOpen(false)}
         onLocateStep={(stepId) => void selectStep(stepId)}
         onApplied={handleOrganizeApplied}
+      />
+
+      <AiDeepDraftDialog
+        open={deepDraftOpen}
+        tutorialId={tutorialId}
+        tutorial={tutorial}
+        steps={steps}
+        selectedStepId={selectedId}
+        aiSettings={aiSettings}
+        onClose={() => setDeepDraftOpen(false)}
+        onLocateStep={(stepId) => {
+          setDeepDraftOpen(false);
+          void selectStep(stepId);
+        }}
+        onStepApplied={handleDeepDraftStepApplied}
+        onTutorialChanged={(next) => syncMetaFromServer(next)}
       />
 
       <Modal

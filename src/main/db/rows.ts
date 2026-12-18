@@ -1,4 +1,5 @@
 import type { Step } from '../../shared/schemas/step';
+import type { StepImage } from '../../shared/schemas/stepImage';
 import type { Tutorial } from '../../shared/schemas/tutorial';
 
 export interface TutorialRow {
@@ -40,6 +41,21 @@ export interface StepRow {
   updated_at: number;
 }
 
+export interface StepImageRow {
+  id: string;
+  step_id: string;
+  kind: StepImage['kind'];
+  file_path: string;
+  width: number;
+  height: number;
+  sort_order: number;
+  annotation_json: string;
+  before_file_path: string | null;
+  before_width: number | null;
+  before_height: number | null;
+  created_at: number;
+}
+
 function parseJson<T>(text: string, label: string): T {
   try {
     return JSON.parse(text) as T;
@@ -63,7 +79,23 @@ export function rowToTutorial(row: TutorialRow): Tutorial {
   };
 }
 
-export function rowToStep(row: StepRow): Step {
+export function rowToStepImage(row: StepImageRow): StepImage {
+  return {
+    id: row.id,
+    kind: row.kind,
+    filePath: row.file_path,
+    width: row.width,
+    height: row.height,
+    sortOrder: row.sort_order,
+    annotation: parseJson(row.annotation_json, 'annotation_json'),
+    beforeFilePath: row.before_file_path,
+    beforeWidth: row.before_width,
+    beforeHeight: row.before_height,
+    createdAt: row.created_at,
+  };
+}
+
+export function rowToStep(row: StepRow, images?: StepImage[]): Step {
   return {
     id: row.id,
     tutorialId: row.tutorial_id,
@@ -77,6 +109,7 @@ export function rowToStep(row: StepRow): Step {
     imageWidth: row.image_width,
     imageHeight: row.image_height,
     annotation: parseJson(row.annotation_json, 'annotation_json'),
+    ...(images !== undefined ? { images } : {}),
     workflowState: row.workflow_state,
     aiState: row.ai_state,
     textSource: row.text_source,

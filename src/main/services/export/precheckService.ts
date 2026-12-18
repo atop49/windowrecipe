@@ -14,6 +14,7 @@ import type { StepRepository } from '../../db/stepRepository';
 import type { TutorialRepository } from '../../db/tutorialRepository';
 import { resolveAssetPath, type DataPaths } from '../../paths';
 import { readPngSize, type PngSize } from './png';
+import { effectiveImages } from '../../../shared/schemas/stepImage';
 
 export interface ScreenshotBundle {
   info: ScreenshotInfo;
@@ -77,6 +78,7 @@ function inspectScreenshot(absolutePath: string | null): ScreenshotBundle {
 }
 
 function toPrecheckStep(step: Step): PrecheckStepInput {
+  const images = effectiveImages(step);
   return {
     id: step.id,
     orderIndex: step.orderIndex,
@@ -92,6 +94,17 @@ function toPrecheckStep(step: Step): PrecheckStepInput {
     screenshotPath: step.screenshotPath,
     imageWidth: step.imageWidth,
     imageHeight: step.imageHeight,
+    ...(step.images !== undefined
+      ? {
+          images: images.map((image) => ({
+            id: image.id,
+            filePath: image.filePath,
+            width: image.width,
+            height: image.height,
+            annotation: image.annotation,
+          })),
+        }
+      : {}),
   };
 }
 
@@ -113,14 +126,21 @@ export class PrecheckService {
     const screenshots: Record<string, ScreenshotInfo | null> = {};
 
     for (const step of steps) {
-      if (!step.screenshotPath) {
-        screenshots[step.id] = null;
-        continue;
+      const imageEntries =
+        step.images !== undefined
+          ? step.images.map((image) => ({
+              key: image.id,
+              path: image.filePath,
+            }))
+          : step.screenshotPath
+            ? [{ key: step.id, path: step.screenshotPath }]
+            : [];
+      for (const entry of imageEntries) {
+        const absolute = resolveAssetPath(this.deps.paths.assetsDir, entry.path);
+        const bundle = inspectScreenshot(absolute);
+        screenshotBundles.set(entry.key, bundle);
+        screenshots[entry.key] = bundle.info;
       }
-      const absolute = resolveAssetPath(this.deps.paths.assetsDir, step.screenshotPath);
-      const bundle = inspectScreenshot(absolute);
-      screenshotBundles.set(step.id, bundle);
-      screenshots[step.id] = bundle.info;
     }
 
     const input: PrecheckInput = {

@@ -1,5 +1,8 @@
 import { ipcMain } from 'electron';
 import { z } from 'zod';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { AppError, toResult, type Result } from '../shared/errors';
 import { HOTKEY_ACTIONS } from '../shared/constants';
 import { IPC, type AppInfo, type RecordingPreferences } from '../shared/types';
@@ -12,6 +15,7 @@ import type { AiSettingsService } from './services/ai/aiSettingsService';
 import type { AiReviewService } from './services/ai/aiReview';
 import { organizeApplyInputSchema, type AiOrganizeService } from './services/ai/aiOrganize';
 import type { OverviewService } from './services/overviewService';
+import type { AiDeepDraftService } from './services/ai/aiDeepDraft';
 import type { AiRunRepository } from './db/aiRunRepository';
 import type { ExportService } from './services/export/exportService';
 import { PURGE_CONFIRMATION, TUTORIAL_ID_RE, type TutorialService } from './services/tutorialService';
@@ -21,6 +25,7 @@ import type {
   AiOrganizeInput,
   ExportStartInput,
   StepContentPatch,
+  DeepDraftRequestInput,
   StepMergeInput,
   StepReplaceScreenshotInput,
 } from '../shared/types';
@@ -35,10 +40,12 @@ export interface IpcDependencies {
   ai: AiDraftService;
   aiSettings: AiSettingsService;
   aiReview: AiReviewService;
+  aiDeepDraft: AiDeepDraftService;
   aiOrganize: AiOrganizeService;
   overview: OverviewService;
   aiRuns: AiRunRepository;
   export: ExportService;
+  assetsDir: string;
   recordingPrefs: {
     get(): RecordingPreferences;
     update(patch: Partial<RecordingPreferences>): RecordingPreferences;
@@ -65,6 +72,10 @@ const stepPatchSchema = z
     title: z.string().max(80).optional(),
     richTextJson: z.unknown().optional(),
     annotationJson: z.unknown().optional(),
+    imageId: z
+      .string()
+      .regex(/^img_[a-z0-9]{12}$/, '图片编号格式不正确')
+      .optional(),
   })
   .strict()
   .refine(
@@ -101,6 +112,8 @@ const replaceScreenshotSchema = z
     height: z.number().int().positive().max(100_000),
   })
   .strict();
+const imageIdSchema = z.string().regex(/^img_[a-z0-9]{12}$/, '图片编号格式不正确');
+const reorderImagesSchema = z.object({ orderedIds: z.array(imageIdSchema).max(8) }).strict();
 const reorderSchema = z
   .object({
     tutorialId: z.string().regex(TUTORIAL_ID_RE),
@@ -130,6 +143,15 @@ const aiReviewInputSchema = z
     scope: z.enum(['tutorial', 'step']),
     stepId: stepIdSchema.optional(),
     allowScreenshots: z.boolean().optional(),
+  })
+  .strict();
+const deepDraftSchema = z
+  .object({
+    tutorialId: z.string().regex(TUTORIAL_ID_RE),
+    scope: z.enum(['all', 'step']),
+    stepId: stepIdSchema.optional(),
+    allowScreenshots: z.boolean(),
+    includeBeforeFrames: z.boolean().optional(),
   })
   .strict();
 const aiRunsListSchema = z
@@ -315,6 +337,60 @@ export function registerIpc(deps: IpcDependencies): void {
       parseWith(replaceScreenshotSchema, input, '替换截图参数') as StepReplaceScreenshotInput,
     ),
   );
+  handle(IPC.stepAddImage, async (stepId, baseRevision, dataUrl) => {
+    const id = parseWith(stepIdSchema, stepId, '步骤编号');
+    const base = parseWith(revisionSchema, baseRevision, '修订号');
+    const raw = parseWith(
+      z
+        .string()
+        .max(30_000_000, '图片过大，请选择不超过约 20MB 的图片')
+        .startsWith('data:image/', '图片数据格式不正确'),
+      dataUrl,
+      '图片数据',
+    );
+    const { nativeImage } = await import('electron');
+    let image = nativeImage.createFromDataURL(raw);
+    if (image.isEmpty())
+      throw new AppError('VALIDATION_FAILED', '图片无法解码，请选择 PNG、JPEG 或 WebP 图片。');
+    let size = image.getSize();
+    if (Math.max(size.width, size.height) > 4096) {
+      const scale = 4096 / Math.max(size.width, size.height);
+      image = image.resize({
+        width: Math.max(1, Math.round(size.width * scale)),
+        height: Math.max(1, Math.round(size.height * scale)),
+      });
+      size = image.getSize();
+    }
+    if (size.width < 8 || size.height < 8)
+      throw new AppError('VALIDATION_FAILED', '图片尺寸过小，无法作为步骤图片。');
+    const step = deps.steps.get(id);
+    const dir = join(deps.assetsDir, 'tutorials', step.tutorialId);
+    mkdirSync(dir, { recursive: true });
+    const fileName = `${randomUUID().replace(/-/g, '')}.png`;
+    writeFileSync(join(dir, fileName), image.toPNG());
+    return deps.steps.addImage({
+      stepId: id,
+      baseRevision: base,
+      filePath: `tutorials/${step.tutorialId}/${fileName}`,
+      width: size.width,
+      height: size.height,
+    });
+  });
+  handle(IPC.stepRemoveImage, (stepId, baseRevision, imageId) =>
+    deps.steps.removeImage(
+      parseWith(stepIdSchema, stepId, '步骤编号'),
+      parseWith(revisionSchema, baseRevision, '修订号'),
+      parseWith(imageIdSchema, imageId, '图片编号'),
+    ),
+  );
+  handle(IPC.stepReorderImages, (stepId, baseRevision, orderedIds) => {
+    const parsed = parseWith(reorderImagesSchema, { orderedIds }, '图片排序参数');
+    return deps.steps.reorderImages(
+      parseWith(stepIdSchema, stepId, '步骤编号'),
+      parseWith(revisionSchema, baseRevision, '修订号'),
+      parsed.orderedIds,
+    );
+  });
   handle(IPC.stepRegenerate, (id, baseRevision) =>
     deps.ai.regenerateStep(
       parseWith(stepIdSchema, id, '步骤编号'),
@@ -331,6 +407,9 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IPC.aiTestVisionConnection, () => deps.aiSettings.testVisionConnection());
   handle(IPC.aiReview, (input) =>
     deps.aiReview.review(parseWith(aiReviewInputSchema, input, 'AI 检查参数') as AiReviewInput),
+  );
+  handle(IPC.aiDeepDraft, (input) =>
+    deps.aiDeepDraft.generate(parseWith(deepDraftSchema, input, '深度初稿参数') as DeepDraftRequestInput),
   );
   handle(IPC.aiOrganize, (input) =>
     deps.aiOrganize.organize({

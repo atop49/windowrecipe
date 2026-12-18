@@ -33,6 +33,7 @@ const AI_KIND_LABELS: Record<AiRunRecord['kind'], string> = {
   cover: '封面',
   review: '帮检查',
   organize: '整理建议',
+  deep_draft: '深度成稿',
 };
 
 const AI_STATUS_LABELS: Record<AiRunRecord['status'], string> = {
@@ -755,10 +756,10 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
             <div className="card ai-card">
               <div className="card-head">
                 <div>
-                  <h2>视觉模型（用于图文一致性检查）</h2>
+                  <h2>视觉模型（用于图文检查与深度成稿）</h2>
                   <p>
-                    必须支持图像输入的 OpenAI 兼容模型（如 gpt-4o、qwen-vl-plus、glm-4v 等同类模型）。
-                    只用于“AI 帮检查”的图文核对，不参与初稿生成。
+                    必须支持图像输入的 OpenAI 兼容模型（如 gpt-4o、qwen-vl-plus、glm-4v 等同类模型）。 用于“AI
+                    帮检查”的图文核对与“AI 深度成稿”的截图观察；每次使用前都需单独勾选同意。
                   </p>
                 </div>
                 <span
@@ -786,16 +787,16 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
                         void patchAi(
                           { visionEnabled: event.target.checked },
                           event.target.checked
-                            ? '视觉模型已启用：AI 帮检查在每次勾选同意后，可发送当前范围的截图。'
-                            : '视觉模型已关闭：AI 帮检查只做文字检查，不会发送任何截图。',
+                            ? '视觉模型已启用：AI 帮检查与 AI 深度成稿在每次勾选同意后，可发送相应范围的截图。'
+                            : '视觉模型已关闭：AI 帮检查与深度成稿只使用文字，不会发送任何截图。',
                         )
                       }
                     />
                     <span>
-                      <strong>启用视觉模型（用于图文一致性检查）</strong>
+                      <strong>启用视觉模型（用于图文检查与深度成稿）</strong>
                       <small>
-                        默认关闭。开启后，“AI
-                        帮检查”仍需每次勾选同意，才会发送当前范围的截图；关闭时只做文字检查，并明确显示“未进行图文核对”。
+                        默认关闭。开启后，“AI 帮检查”与“AI
+                        深度成稿”仍需每次勾选同意，才会发送当前范围的截图；关闭时只使用文字，并明确显示“未进行图文核对”。
                       </small>
                     </span>
                   </label>
@@ -1006,7 +1007,8 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
               </h3>
               <p>
                 初稿生成只发送去标识化的事件摘要与当前步骤文字，<strong>不发送截图</strong>。 只有在编辑器“AI
-                帮检查”中显式勾选允许发送截图、且配置了视觉模型时，才会把当前检查范围的步骤截图（经标注/马赛克烘焙后）发送给视觉模型用于图文一致性核对；未勾选或未配置时绝不发送图片。
+                帮检查”或“AI
+                深度成稿”中显式勾选允许发送截图、且配置并启用了视觉模型时，才会把相应范围的步骤截图（经标注/马赛克烘焙后）发送给视觉模型用于图文一致性核对或截图观察；未勾选或未配置时绝不发送图片。
                 窗口标题默认不发送，可在左侧开关；请求不包含其他教程内容、历史对话、本地路径或 API Key。
               </p>
               <p>

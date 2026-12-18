@@ -309,7 +309,7 @@ try {
   );
   await until(
     () => bodyText(page),
-    (t) => t.includes('文字说明') && t.includes('截图与标注') && t.includes('本步检查'),
+    (t) => t.includes('文字说明') && t.includes('图片与标注') && t.includes('本步检查'),
     '编辑器加载',
   );
   const steps = await stepCount(page);
@@ -702,7 +702,7 @@ try {
   ok(firstStep.screenshotPath.startsWith('tutorials/'), '截图按相对路径保存在教程资产目录');
   await until(
     () => bodyText(page),
-    (t) => t.includes('文字说明') && t.includes('截图与标注'),
+    (t) => t.includes('文字说明') && t.includes('图片与标注'),
     '录制草稿编辑页',
   );
   const recordedTitle = await page.locator('input[aria-label="教程标题"]').inputValue();

@@ -30,6 +30,7 @@ import { AiClient } from './services/ai/aiClient';
 import { AiSettingsService } from './services/ai/aiSettingsService';
 import { AiDraftService } from './services/ai/aiDraftService';
 import { AiReviewService } from './services/ai/aiReview';
+import { AiDeepDraftService } from './services/ai/aiDeepDraft';
 import { AiOrganizeService } from './services/ai/aiOrganize';
 import { OverviewService } from './services/overviewService';
 import { PrecheckService } from './services/export/precheckService';
@@ -670,6 +671,15 @@ async function bootstrap(): Promise<void> {
     client: aiClient,
     runs: aiRuns,
   });
+  const aiDeepDraft = new AiDeepDraftService({
+    tutorials: tutorialRepo,
+    steps: stepRepo,
+    settings: aiSettings,
+    client: aiClient,
+    baker: exportBaker,
+    assetsDir: paths.assetsDir,
+    runs: aiRuns,
+  });
   const overview = new OverviewService({ db, paths, aiRuns });
   exportService = new ExportService({
     precheck: precheckService,
@@ -731,10 +741,12 @@ async function bootstrap(): Promise<void> {
     ai: aiDraft,
     aiSettings,
     aiReview,
+    aiDeepDraft,
     aiOrganize,
     overview,
     aiRuns,
     export: exportService,
+    assetsDir: paths.assetsDir,
     recordingPrefs: {
       get: () => recordingPreferences,
       update: (patch) => {

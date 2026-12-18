@@ -4,6 +4,7 @@ import { AppError, isAppError, type ErrorCode } from '../../../shared/errors';
 import { acceptedCovers } from '../../../shared/rules/precheck';
 import { buildExportHtml, buildExportMarkdown, defaultExportBase } from '../../../shared/rules/exportRender';
 import type { AnnotationJson } from '../../../shared/schemas/annotation';
+import { effectiveImages } from '../../../shared/schemas/stepImage';
 import type {
   DegradationCode,
   ExportFormat,
@@ -397,7 +398,7 @@ export class ExportService {
       const jobDir = join(this.deps.paths.bakedAssetsDir, job.id);
       mkdirSync(jobDir, { recursive: true });
       meta.jobDir = jobDir;
-      const baked: Array<{ step: Step; png: Buffer }> = [];
+      const baked: Array<{ step: Step; pngs: Buffer[]; commentsAnnotation: Step['annotation'] }> = [];
 
       for (let index = 0; index < snapshot.steps.length; index++) {
         if (meta.cancelRequested) throw new ExportCancelledError();
@@ -407,48 +408,62 @@ export class ExportService {
           stepNumber: number,
           totalSteps,
         });
-        const bundle = snapshot.screenshotBundles.get(step.id);
-        if (!bundle || !bundle.buffer || !bundle.png) {
-          throw new AppError('EXP_BAKE_FAILED', `第 ${number} 步的截图无法读取，导出已中止。`);
+        const images = effectiveImages(step);
+        if (images.length === 0) {
+          throw new AppError('EXP_BAKE_FAILED', `第 ${number} 步没有图片，导出已中止。`);
         }
-        const { width, height } = bundle.png;
-        let finalPng: Buffer = bundle.buffer;
-        if (step.annotation.shapes.length > 0) {
-          const result = await this.bakeWithTimeout({
-            stepId: step.id,
-            rawPng: bundle.buffer,
-            annotation: step.annotation,
-            width,
-            height,
-          });
-          const bakedSize = readPngSize(result);
-          if (!bakedSize || bakedSize.width !== width || bakedSize.height !== height) {
+        const pngs: Buffer[] = [];
+        const comments: Step['annotation']['comments'] = [];
+        for (let imageIndex = 0; imageIndex < images.length; imageIndex++) {
+          const image = images[imageIndex]!;
+          comments.push(...image.annotation.comments);
+          const bundle = snapshot.screenshotBundles.get(image.id) ?? snapshot.screenshotBundles.get(step.id);
+          if (!bundle || !bundle.buffer || !bundle.png) {
             throw new AppError(
               'EXP_BAKE_FAILED',
-              `第 ${number} 步图片标注烘焙失败：返回的图片尺寸不符合预期。`,
+              `第 ${number} 步的第 ${imageIndex + 1} 张图片无法读取，导出已中止。`,
             );
           }
-          finalPng = result;
+          const { width, height } = bundle.png;
+          let finalPng: Buffer = bundle.buffer;
+          if (image.annotation.shapes.length > 0) {
+            const result = await this.bakeWithTimeout({
+              stepId: `${step.id}-${image.id}`,
+              rawPng: bundle.buffer,
+              annotation: image.annotation,
+              width,
+              height,
+            });
+            const bakedSize = readPngSize(result);
+            if (!bakedSize || bakedSize.width !== width || bakedSize.height !== height) {
+              throw new AppError(
+                'EXP_BAKE_FAILED',
+                `第 ${number} 步第 ${imageIndex + 1} 张图片标注烘焙失败：返回的图片尺寸不符合预期。`,
+              );
+            }
+            finalPng = result;
+          }
+          if (meta.cancelRequested) throw new ExportCancelledError();
+          writeFileSync(join(jobDir, `${pad2(number)}-${pad2(imageIndex + 1)}-${image.id}.png`), finalPng);
+          pngs.push(finalPng);
         }
-        if (meta.cancelRequested) throw new ExportCancelledError();
-        writeFileSync(join(jobDir, `${pad2(number)}-${step.id}.png`), finalPng);
-        baked.push({ step, png: finalPng });
+        baked.push({ step, pngs, commentsAnnotation: { ...step.annotation, comments } });
       }
 
       // 2) 组装文档内容并渲染。
       phase = 'render';
       if (meta.cancelRequested) throw new ExportCancelledError();
       this.emit(job, 'running', 'render', '正在生成导出文档…', { totalSteps });
-      const renderSteps = baked.map(({ step, png }) => ({
+      const renderSteps = baked.map(({ step, pngs, commentsAnnotation }) => ({
         id: step.id,
         title: step.title,
         richText: step.richText,
-        annotation: step.annotation,
-        bakedDataUrl: pngDataUrl(png),
+        annotation: commentsAnnotation,
+        bakedImages: pngs.map((png) => ({ bakedDataUrl: pngDataUrl(png) })),
       }));
       let output:
         | { kind: 'file'; data: Buffer | string; ext: string }
-        | { kind: 'markdown'; base: string; md: string; images: Buffer[] };
+        | { kind: 'markdown'; base: string; md: string; images: { name: string; data: Buffer }[] };
       if (meta.format === 'md') {
         // 先计算唯一文件名，保证 Markdown 内引用的 assets 目录与实际写入一致。
         const { exportsDir } = this.deps.paths;
@@ -457,16 +472,28 @@ export class ExportService {
         const md = buildExportMarkdown({
           title: tutorial.title,
           summary: tutorial.summary,
-          steps: baked.map(({ step }, index) => ({
+          steps: baked.map(({ step, commentsAnnotation, pngs }, index) => ({
             id: step.id,
             title: step.title,
             richText: step.richText,
-            annotation: step.annotation,
-            bakedRelativePath: `${assetDirName}/step-${pad2(index + 1)}.png`,
+            annotation: commentsAnnotation,
+            bakedImages: pngs.map((_, imageIndex) => ({
+              bakedRelativePath: `${assetDirName}/step-${pad2(index + 1)}-${pad2(imageIndex + 1)}.png`,
+            })),
           })),
         });
         mkdirSync(exportsDir, { recursive: true });
-        output = { kind: 'markdown', base, md, images: baked.map(({ png }) => png) };
+        output = {
+          kind: 'markdown',
+          base,
+          md,
+          images: baked.flatMap(({ pngs }, index) =>
+            pngs.map((data, imageIndex) => ({
+              name: `step-${pad2(index + 1)}-${pad2(imageIndex + 1)}.png`,
+              data,
+            })),
+          ),
+        };
       } else {
         const html = buildExportHtml({
           title: tutorial.title,
@@ -510,9 +537,7 @@ export class ExportService {
         meta.tempDirs.add(tempDir);
         const assetsTmp = join(tempDir, `${output.base}.assets`);
         mkdirSync(assetsTmp, { recursive: true });
-        for (let index = 0; index < output.images.length; index++) {
-          writeFileSync(join(assetsTmp, `step-${pad2(index + 1)}.png`), output.images[index]!);
-        }
+        for (const image of output.images) writeFileSync(join(assetsTmp, image.name), image.data);
         writeFileSync(join(tempDir, `${output.base}.md`), output.md, 'utf8');
         if (meta.cancelRequested) throw new ExportCancelledError();
         const mdFinal = join(exportsDir, `${output.base}.md`);

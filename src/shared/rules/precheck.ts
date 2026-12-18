@@ -80,10 +80,38 @@ export function evaluatePrecheck(input: PrecheckInput): PrecheckComputation {
     if (step.plainText.trim().length === 0) {
       push('MISSING-02', 'block', number, step.id, `第 ${number} 步缺少正文描述。`);
     }
-    if (!step.screenshotPath) {
-      push('MISSING-03', 'block', number, step.id, `第 ${number} 步缺少截图。`);
-    } else {
-      const info = input.screenshots[step.id] ?? null;
+    const images = step.images;
+    const shots = images
+      ? images.map((image) => ({
+          key: image.id,
+          path: image.filePath,
+          width: image.width,
+          height: image.height,
+          annotation: image.annotation,
+        }))
+      : step.screenshotPath
+        ? [
+            {
+              key: step.id,
+              path: step.screenshotPath,
+              width: step.imageWidth,
+              height: step.imageHeight,
+              annotation: step.annotation,
+            },
+          ]
+        : [];
+    if (shots.length === 0) {
+      push(
+        'MISSING-03',
+        'block',
+        number,
+        step.id,
+        images ? `第 ${number} 步缺少图片，请添加图片或替换截图。` : `第 ${number} 步缺少截图。`,
+      );
+    }
+    for (let imageIndex = 0; imageIndex < shots.length; imageIndex++) {
+      const shot = shots[imageIndex]!;
+      const info = input.screenshots[shot.key] ?? null;
       const readable =
         info !== null &&
         info.exists &&
@@ -95,7 +123,15 @@ export function evaluatePrecheck(input: PrecheckInput): PrecheckComputation {
         info.width > 0 &&
         info.height > 0;
       if (!readable) {
-        push('MISSING-04', 'block', number, step.id, `第 ${number} 步的截图无法读取或已损坏，请替换截图。`);
+        push(
+          'MISSING-04',
+          'block',
+          number,
+          step.id,
+          images && shots.length > 1
+            ? `第 ${number} 步的第 ${imageIndex + 1} 张图片无法读取或已损坏，请替换或删除。`
+            : `第 ${number} 步的截图无法读取或已损坏，请替换截图。`,
+        );
       } else if (info) {
         const width = info.width ?? 0;
         const height = info.height ?? 0;
@@ -113,9 +149,14 @@ export function evaluatePrecheck(input: PrecheckInput): PrecheckComputation {
       push('CONFIRM-01', 'block', number, step.id, `第 ${number} 步尚未确认，请先检查并确认本步。`);
     }
 
-    const masks = countEffectiveMasks(step.annotation);
-    const hasMosaic = step.annotation.shapes.some((shape) => shape.type === 'mosaic');
-    const hasLocked = step.annotation.shapes.some((shape) => shape.locked === true);
+    const annotations = shots.length > 0 ? shots.map((shot) => shot.annotation) : [step.annotation];
+    const masks = annotations.reduce((sum, annotation) => sum + countEffectiveMasks(annotation), 0);
+    const hasMosaic = annotations.some((annotation) =>
+      annotation.shapes.some((shape) => shape.type === 'mosaic'),
+    );
+    const hasLocked = annotations.some((annotation) =>
+      annotation.shapes.some((shape) => shape.locked === true),
+    );
     if (step.sensitiveReview === 'unchecked') {
       push('SENS-01', 'block', number, step.id, `第 ${number} 步尚未完成敏感信息自查。`);
     } else if (step.sensitiveReview === 'masked' && masks < 1) {
@@ -218,22 +259,38 @@ export function evaluatePrecheck(input: PrecheckInput): PrecheckComputation {
           deletedAt: tutorial.deletedAt,
         }
       : null,
-    steps: steps.map((step) => ({
-      id: step.id,
-      orderIndex: step.orderIndex,
-      revision: step.revision,
-      workflowState: step.workflowState,
-      sensitiveReview: step.sensitiveReview,
-      textSource: step.textSource,
-      aiState: step.aiState,
-      title: step.title,
-      richText: step.richText,
-      annotation: step.annotation,
-      screenshotPath: step.screenshotPath,
-      imageWidth: step.imageWidth,
-      imageHeight: step.imageHeight,
-      screenshot: input.screenshots[step.id] ?? null,
-    })),
+    steps: steps.map((step) => {
+      const images = step.images;
+      return {
+        id: step.id,
+        orderIndex: step.orderIndex,
+        revision: step.revision,
+        workflowState: step.workflowState,
+        sensitiveReview: step.sensitiveReview,
+        textSource: step.textSource,
+        aiState: step.aiState,
+        title: step.title,
+        richText: step.richText,
+        ...(images
+          ? {
+              images: images.map((image) => ({
+                id: image.id,
+                filePath: image.filePath,
+                width: image.width,
+                height: image.height,
+                annotation: image.annotation,
+                screenshot: input.screenshots[image.id] ?? null,
+              })),
+            }
+          : {
+              annotation: step.annotation,
+              screenshotPath: step.screenshotPath,
+              imageWidth: step.imageWidth,
+              imageHeight: step.imageHeight,
+              screenshot: input.screenshots[step.id] ?? null,
+            }),
+      };
+    }),
   });
 
   return { tutorialId, format: input.format, blocked, issues: ordered, degradations, fingerprintSource };

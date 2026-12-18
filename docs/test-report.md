@@ -423,3 +423,57 @@ npm run package
 - `docs/evidence/iter-6/e2e/`：`final-verify.log`、打包版 AI/导出/录制/审查/整理日志、开发版整理日志、安装版六套 E2E 与彩排日志；
 - `docs/evidence/iter-6/rehearsal/`：打包版与安装版 `rehearsal-result.json`；
 - `docs/security-privacy.md`、`docs/iterations/iter-6-ai-organize-overview-security.md`；复现命令见迭代六记录 §7 与 README「开发与测试」。
+
+## 16. 迭代七验证记录（白底深蓝黑导出、每步多图、AI 深度成稿）
+
+日期：2026-12-18 晚间（22:00–23:20）。详细实现、取舍与证据索引见 `docs/iterations/iter-7-export-multi-image-ai-deep-draft.md`。
+
+### 16.1 范围与实现摘要
+
+- **白底深蓝黑导出**：`src/shared/rules/exportRender.ts` 三格式导出 CSS 由墨绿改为白底 + 深蓝黑 `#131926` 标题/正文、`#4c64e8` 强调、中性灰蓝分隔线；PDF/HTML/Markdown 共用同一渲染规则。多图步骤在 PDF 中改为 `section.step.allow-break`（`visiblePictures.length > 1` 时允许在图片/图注之间自然分页），单图仍整步避免拆分；HTML 每张图一个 `figure`；Markdown 每图输出一段与同名 PNG 引用。
+- **每步多图**：`src/shared/schemas/stepImage.ts` 定义 `StepImage`、`MAX_STEP_IMAGES = 8`、旧数据回退 `effectiveImages()`、`syncStepImages()`、`allStepComments()`；`Step` 增加 `images?: StepImage[]`，`StepContentPatch` 支持 `imageId`。数据库迁移 **v6 `step_images_and_deep_draft`**：新增 `step_images`（每图独立 id/kind/相对路径/宽高/顺序/标注/批注/可选操作前帧）并回填旧主图，步骤归档增加 `images_json`，重建 `ai_runs` 放宽 `kind` 增加 `deep_draft` 与 `images_sent`。仓储/StepService 支持每步 addImage/removeImage/reorderImages 与按 imageId 编辑（归档旧版、`edited`/`unchecked`、`revision+1`、清确认）；预检/导出逐图检查缺失与遮罩并逐图输出。编辑器图片区改名“图片与标注”，含添加、缩略图切换、前移/后移/删除当前图、每图独立标注与前/后帧。
+- **AI 深度成稿**：新增主进程 `src/main/services/ai/aiDeepDraft.ts`（`AiDeepDraftService.generate`）：范围 `all`/`step`，上下文为教程标题/简介与步骤标题/纯文本/事件摘要；视觉可用条件为视觉模型已启用 + Key 可用 + 本次弹窗勾选同意，发送前 8 个有图步骤各自第一张结果图的烘焙 PNG（含标注/马赛克、不含操作前帧），否则仅文本；文本模型返回 `{tutorialTitle,tutorialSummary,steps:[{stepId,title,description,tip?}]}`，仅作为建议，不写教程/步骤；只写 `ai_runs(kind='deep_draft')` 元数据（含状态、步数、耗时、错误码、是否/发送图片数），失败不落库正文。IPC 新增 `ai.deepDraft`、`steps.addImage/removeImage/reorderImages`；编辑器新增“AI 深度成稿”按钮与 `AiDeepDraftDialog.tsx`（整篇/当前步骤、默认整篇、默认不授权截图、结果修改前后对照、逐条 `window.confirm` 后通过现有 `tutorials.rename/updateSummary` 与 `steps.update` 应用、旧版自动归档）。
+- **设置与说明同步**：AI 助手页视觉模型开关与文案扩展为“AI 帮检查图文核对 + AI 深度成稿截图观察”；安全与隐私页、`docs/security-privacy.md`、README 与限制条目同步（默认不传图、每次同意、最多 8 步、每步首图）。质量概览/设置页/README 增加 `deep_draft` 任务类型说明。
+
+### 16.2 自动化结果（最终工作区 + 打包版 + 安装版）
+
+| 项目 | 结果 | 说明 |
+| --- | --- | --- |
+| `npm run format:check`、`lint`、`typecheck`、`build`、`verify` | 通过 | 单测 **11 文件 128 项**；新增 `tests/unit/stepImages.test.ts`（legacy 回退、主图同步、批注聚合、多图 HTML/Markdown 与白底深蓝黑）；更新 `tests/unit/db.test.ts`（schema v6、8 张表/9 个索引）与 `tests/unit/export-service.test.ts`（多图烘焙命名与样式） |
+| `npm run test:e2e` | **42/42** | 开发版；只改了旧等待文案“截图与标注”→“图片与标注”，回归通过 |
+| `npm run test:e2e:ai` | **25/25** | 开发版通过；打包版、安装版复跑通过 |
+| `npm run test:e2e:export` | **45/45** | 开发版/打包版/安装版通过；在原导出覆盖上增加多图步骤添加→状态回退→重交自查→确认→HTML 9 张图/白底深蓝黑/无墨绿/Markdown 多图/PDF 分页断言；PDF 实际样例见证据 |
+| `npm run test:e2e:recording` | **35/35** | 开发版/打包版/安装版通过（录制增强功能回归） |
+| `npm run test:e2e:review` | **36/36** | 开发版/打包版/安装版通过（AI 帮检查视觉关闭/默认不开图/按次授权与只读回归） |
+| `npm run test:e2e:organize` | **28/28** | 开发版/打包版/安装版通过（AI 整理建议只给建议/确认应用回归） |
+| `npm run test:e2e:deep`（新增） | **31/31** | 开发版/打包版/安装版通过：默认整篇/默认不传图；纯文本只发一次 deep_draft、请求无图、DB 内容未变；逐条确认后应用标题/简介/步骤并回退 `edited`/`manual`、旧版归档；仅当前步骤且勾选同意时发送 1 张烘焙图并返回 `imagesSent=1`；500 失败时报错且当前内容不变、不展示上一次旧结果；添加/前移/删除图片及状态回退；0 页面错误 |
+
+### 16.3 打包、安装与彩排口径
+
+- 安装包：`release/WindowRecipe-1.0.0-x64-setup.exe`，**128,853,750 字节**，2026-12-18 23:15:14 生成，SHA-256 **`AFC792D694C3A6A299BD35A4FD7D382838D6619FD6A455FAC2E6D6A5ECB88DC4`**。
+- `release/win-unpacked/WindowRecipe.exe` 与最终安装目录 exe SHA-256 均为 `E68848DAAC10A859A25AFFF398DA84D0B27185FB6985EB6A15201B5BA1A901E6`；未打包的 exe 240,883,200 字节。`UiaHelper.exe`（仓库构建产物、打包版、安装版）SHA-256 均为 `B6989D51A2C871EC3DB2F131BD0BCB705DEAD12B618038B39405245C52E3659F`（11,264 字节）；安装版 `resources/icon.png` 与仓库 `resources/icon.png` 哈希一致（`A7D0F472…494C`）。安装包已用 `/S` 静默覆盖安装到 `%LOCALAPPDATA%\Programs\WindowRecipe`，退出码 0。`release/` 被 `.gitignore` 忽略，不上传 GitHub。
+- 打包版/安装版 E2E：以 `WR_E2E_EXE`/`WR_E2E_OUT` 运行上述六套（AI 25、导出 45、录制 35、帮检查 36、整理 28、深度成稿 31）全部通过；日志见 `docs/evidence/iter-7/e2e/{packaged,installed}/`。
+- 安装版彩排（`tests/rehearsal/m1.mjs`，隔离目录，备用热键）：**42/42**，总用时 **33,116 ms**；热键开始/暂停/继续/停止 32/14/15/48 ms；录制中内存均值 614.4 MB、CPU 原始均值 35.7%（32 逻辑核折算约 1.1% 整机）、空闲 782.7 MB；结果 JSON 与截图见 `docs/evidence/iter-7/rehearsal-installed/`。打包版彩排未单独重跑（迭代七仅新增导出/多图/深度成稿，不触碰录制主链路；录制增强 E2E 与安装版彩排均通过）。
+- 迁移与数据：v6 迁移在开发版隔离目录、打包版/安装版 E2E 临时目录与安装版彩排目录均成功（各环境均从空库或 v5 数据迁移到 v6）；测试使用隔离/临时数据目录与自建靶机，**未改写真实默认用户目录** `%APPDATA%\windowrecipe`（截至交付仍为 schema v5，首次手动启动最终迭代七安装版时会自动迁移到 v6，建议先备份）。旧数据 v5→v6 的 `step_images` 回填逻辑有单测与隔离迁移验证，但未在真实用户目录手工执行。
+
+### 16.4 发现并修复的问题 / 测试脚本调整
+
+- **多图 PDF 分页**：首次导出 8 步教程（第 1 步 2 张图）时第 1 页只有标题、后续步骤各占一页。修复 `exportRender.ts` 对多图步骤加 `allow-break`（单图仍保持整步不拆），并用独立 PyMuPDF 渲染核对：最终 9 页，第 1 页为标题+第 1 步标题+第 1 图，第 2 页为第 1 步第 2 图+正文，第 3 页起为第 2–8 步。
+- **AI 深度成稿**：初版弹窗打开时总是默认“仅当前步骤”，改为默认“整篇教程”；失败重新生成时保留旧建议的问题改为发起生成即清空上次结果；这些变化由 `test:e2e:deep` 的默认整篇/纯文本/失败不显示旧结果断言覆盖。测试用 mock 分类器曾把深度成稿提示误判为 AI 初稿，已改为识别“桌面软件教程作者”并返回结构化 deep 结果（mock 仅用于测试，不代表真实模型）。
+- **测试脚本**：导出 E2E 的 `assert.equal` 对多图依赖了旧的 `steps.update` 行为进行更新；主 E2E 等旧界面文案“截图与标注”改为“图片与标注”；深度 E2E 截图前等待 450ms 避免淡入半透明；安装版/打包版通过环境变量切换；单测 `stepImages.test.ts` 修正批注 `createdAt` 为 ISO 字符串后通过。
+- **文档事故**：改写 README 的辅助脚本曾误用空数组覆盖 README（已立即 `git checkout` 恢复并修正脚本重新应用）；另 PowerShell 读写含中文/引号的源码/测试曾产生乱码，已恢复并改用补丁工具。仓库最终状态以 `git show --stat HEAD` 为准。
+
+### 16.5 已知边界与未验证项
+
+1. **真实外部模型未验收**：AI 深度成稿（文本与视觉）及既有 AI 功能全部只用本地 mock 验证协议、授权与失败路径；未向真实收费 API 发请求，真实模型对 JSON 结构、中文文案、图片理解的遵循度未知，失败时保留教程原文并提示错误。
+2. **多图边界**：每步最多 8 张；仅支持通过“添加图片”选择 PNG/JPEG/WebP（不支持粘贴/拖入/跨步移动）；不支持图片级回滚（历史版本只回滚标题/正文/来源）；单张 >4096 长边自动缩放；每图独立标注/批注/前后帧，但旧版本历史不保存多图快照回滚；PDF 多图步骤允许在图片间自然分页，单图步骤尽量整步保留。
+3. **AI 深度成稿边界**：仅给建议无“一键全部应用”；文本覆盖范围内所有未删除步骤，视觉观察仅前 8 步、每步第一张结果图；应用标题/正文走现有接口，AI 正文为纯文本，会替换旧富文本并归档；revision 变化时服务端拒绝；仍无本地 OCR。
+4. **历史遗留（仍未完成）**：作者本人 5 分钟口述彩排与 3 分钟演示视频 / 最终作品说明文档 / AI 使用说明定稿；全新 Windows 测试账户或 VM 验收；真实密码框遮蔽、多显示器/不同缩放、长时录制、崩溃恢复、超大导出/磁盘不足；C（受控 Agent 工具调用）与 P1 项（OCR 打码、诊断包、每日备份恢复）未实现。
+5. 安装包未签名（SmartScreen 可能提示）；`release/`、`_work/` 与完整桌面截图不入库。
+
+### 16.6 证据索引
+
+- `docs/evidence/iter-7/ui/`：迭代七开发版界面截图（含深度成稿弹窗、文本结果、视觉结果、多图缩略图条等）；`ui-packaged/`、`ui-installed/` 为打包版/安装版截图。
+- `docs/evidence/iter-7/e2e/`：`final-verify.log`、开发版七套日志（`test-e2e.log`、`test-e2e-ai.log`、`test-e2e-export.log`、`test-e2e-recording.log`、`test-e2e-review.log`、`test-e2e-organize.log`、`test-e2e-deep.log`）、`final-deep-e2e.log`、`final-export-e2e.log`、`export-sample.{html,md,pdf}`、`deep-e2e-result.json`、mock 服务 `mock-openai-server.mjs`；`packaged/` 与 `installed/` 各有六套日志；彩排日志 `rehearsal-installed.log`。
+- `docs/evidence/iter-7/package/`：`package.log`、`package-summary.txt`（哈希与字节数汇总）；`docs/evidence/iter-7/rehearsal-installed/`：安装版彩排结果 JSON 与截图。
+- 实现记录：`docs/iterations/iter-7-export-multi-image-ai-deep-draft.md`；安全口径：`docs/security-privacy.md` 与应用内“安全与隐私”页；复现命令见 README「开发与测试」。

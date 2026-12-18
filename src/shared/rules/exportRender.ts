@@ -10,6 +10,8 @@ export interface ExportRenderStep {
   /** 已与标注/马赛克一起烘焙的 PNG；HTML 用 data URL，Markdown 用相对路径。 */
   bakedDataUrl?: string | null;
   bakedRelativePath?: string | null;
+  /** 多图步骤：直接给出每张烘焙图，优先于上面的单图 legacy 字段。 */
+  bakedImages?: { bakedDataUrl?: string | null; bakedRelativePath?: string | null }[];
 }
 
 export interface ExportRenderInput {
@@ -121,33 +123,33 @@ function commentsForHtml(doc: RichTextDoc, annotation: AnnotationJson): string {
 const EXPORT_CSS = `
 :root { color-scheme: light; }
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; background: #ffffff; color: #1f2a28; }
+html, body { margin: 0; padding: 0; background: #ffffff; color: #263042; }
 body {
   font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
   font-size: 15px; line-height: 1.75; padding: 36px 44px 48px;
   max-width: 900px; margin: 0 auto;
   -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
-header.doc-head { border-bottom: 2px solid #0b4f47; padding-bottom: 14px; margin-bottom: 26px; }
-header.doc-head .kicker { font-size: 12px; letter-spacing: .12em; color: #0b6b5d; font-weight: 700; }
-header.doc-head h1 { font-size: 28px; line-height: 1.35; margin: 8px 0 6px; color: #12332e; }
-header.doc-head .summary { color: #4a5a56; font-size: 14px; margin: 0; }
-section.step { margin: 0 0 28px; padding: 0 0 22px; border-bottom: 1px solid #e4e9e5; }
+header.doc-head { border-bottom: 2px solid #131926; padding-bottom: 14px; margin-bottom: 26px; }
+header.doc-head .kicker { font-size: 12px; letter-spacing: .12em; color: #4c64e8; font-weight: 700; }
+header.doc-head h1 { font-size: 28px; line-height: 1.35; margin: 8px 0 6px; color: #131926; }
+header.doc-head .summary { color: #64748b; font-size: 14px; margin: 0; }
+section.step { margin: 0 0 28px; padding: 0 0 22px; border-bottom: 1px solid #e6eaf2; }
 section.step:last-of-type { border-bottom: 0; }
-section.step h2 { font-size: 20px; line-height: 1.4; margin: 0 0 10px; color: #0b3d37; page-break-after: avoid; break-after: avoid; }
-section.step h2 .step-number { display: inline-block; min-width: 32px; height: 32px; line-height: 32px; text-align: center; border-radius: 8px; background: #0b4f47; color: #fff; font-size: 16px; margin-right: 10px; padding: 0 6px; vertical-align: 2px; }
+section.step h2 { font-size: 20px; line-height: 1.4; margin: 0 0 10px; color: #131926; page-break-after: avoid; break-after: avoid; }
+section.step h2 .step-number { display: inline-block; min-width: 32px; height: 32px; line-height: 32px; text-align: center; border-radius: 8px; background: #131926; color: #fff; font-size: 16px; margin-right: 10px; padding: 0 6px; vertical-align: 2px; }
 section.step p { margin: 8px 0; white-space: normal; }
 section.step strong { font-weight: 700; }
 mark { padding: 1px 2px; border-radius: 2px; color: inherit; }
 sup.comment-ref { color: #b45309; font-size: 11px; font-weight: 700; margin-left: 1px; }
 figure.screenshot { margin: 12px 0 14px; page-break-inside: avoid; break-inside: avoid; }
-figure.screenshot img { display: block; max-width: 100%; height: auto; border: 1px solid #d8e0db; border-radius: 6px; }
-figure.screenshot figcaption { font-size: 12px; color: #73817c; margin-top: 4px; }
+figure.screenshot img { display: block; max-width: 100%; height: auto; border: 1px solid #d9deea; border-radius: 6px; }
+figure.screenshot figcaption { font-size: 12px; color: #78849b; margin-top: 4px; }
 aside.comments { margin-top: 12px; padding: 10px 14px; border-left: 3px solid #c98a1c; background: #fff8e8; border-radius: 4px; page-break-inside: avoid; break-inside: avoid; }
 aside.comments .comments-title { font-weight: 700; font-size: 13px; color: #8a5a0a; margin-bottom: 4px; }
 aside.comments .comment-item { font-size: 13px; line-height: 1.6; margin: 2px 0; }
 aside.comments .comment-index { font-weight: 700; color: #a16207; margin-right: 6px; }
-footer.doc-foot { margin-top: 28px; padding-top: 10px; border-top: 1px solid #e4e9e5; color: #7c8a85; font-size: 12px; }
+footer.doc-foot { margin-top: 28px; padding-top: 10px; border-top: 1px solid #e6eaf2; color: #8a94a8; font-size: 12px; }
 @media (max-width: 680px) { body { padding: 20px 16px 32px; } header.doc-head h1 { font-size: 23px; } section.step h2 { font-size: 18px; } }
 @media print {
   body { padding: 0; max-width: none; font-size: 11.5pt; line-height: 1.7; }
@@ -169,12 +171,21 @@ export function buildExportHtml(input: ExportRenderInput): string {
   for (let i = 0; i < input.steps.length; i++) {
     const step = input.steps[i]!;
     const number = i + 1;
-    const figure = step.bakedDataUrl
-      ? `<figure class="screenshot"><img src="${step.bakedDataUrl}" alt="第 ${number} 步截图" /><figcaption>第 ${number} 步截图</figcaption></figure>`
-      : '';
+    const pictures = step.bakedImages ?? (step.bakedDataUrl ? [{ bakedDataUrl: step.bakedDataUrl }] : []);
+    const visiblePictures = pictures.filter((picture) => Boolean(picture.bakedDataUrl));
+    // 多图步骤若整体禁止跨页，会在封面上留下大片空白；改为允许在图片之间自然分页，
+    // 同时保留单图的 figure 不被拆开（见 EXPORT_CSS 的 print 规则）。
+    const breakableClass = visiblePictures.length > 1 ? ' allow-break' : '';
+    const figure = visiblePictures
+      .map((picture, imageIndex) => {
+        const caption =
+          pictures.length > 1 ? `第 ${number} 步 · 图 ${imageIndex + 1}` : `第 ${number} 步截图`;
+        return `<figure class="screenshot"><img src="${picture.bakedDataUrl}" alt="${caption}" /><figcaption>${caption}</figcaption></figure>`;
+      })
+      .join('');
     const body = renderRichTextHtml(step.richText, step.annotation) || '<p><br></p>';
     sections.push(
-      `<section class="step" data-step-id="${escapeHtml(step.id)}">` +
+      `<section class="step${breakableClass}" data-step-id="${escapeHtml(step.id)}">` +
         `<h2><span class="step-number">${number}</span>${escapeHtml(step.title || '未命名步骤')}</h2>` +
         `${figure}${body}${commentsForHtml(step.richText, step.annotation)}</section>`,
     );
@@ -270,8 +281,12 @@ export function buildExportMarkdown(input: ExportRenderInput): string {
     const step = input.steps[i]!;
     const number = i + 1;
     lines.push(`## ${number}. ${escapeMarkdown(step.title || '未命名步骤')}`, '');
-    if (step.bakedRelativePath) {
-      lines.push(`![第 ${number} 步截图](<${step.bakedRelativePath}>)`, '');
+    const pictures =
+      step.bakedImages ?? (step.bakedRelativePath ? [{ bakedRelativePath: step.bakedRelativePath }] : []);
+    const present = pictures.filter((picture) => Boolean(picture.bakedRelativePath));
+    for (let imageIndex = 0; imageIndex < present.length; imageIndex++) {
+      const alt = present.length > 1 ? `第 ${number} 步 · 图 ${imageIndex + 1}` : `第 ${number} 步截图`;
+      lines.push(`![${alt}](<${present[imageIndex]!.bakedRelativePath}>)`, '');
     }
     const body = renderRichTextMarkdown(step.richText);
     if (body) lines.push(body, '');

@@ -6,6 +6,13 @@ import type { RichTextDoc } from '../../shared/schemas/richText';
 import { richTextDocSchema } from '../../shared/schemas/richText';
 import type { SensitiveReview, Step } from '../../shared/schemas/step';
 import { buildStep } from '../../shared/schemas/step';
+import {
+  MAX_STEP_IMAGES,
+  allStepComments,
+  effectiveImages,
+  syncStepImages,
+  type StepImage,
+} from '../../shared/schemas/stepImage';
 import { richTextToPlain } from '../../shared/richText/plain';
 import { canApplyAiDraft, confirmIssues } from '../../shared/rules/stateMachine';
 import {
@@ -23,6 +30,16 @@ export interface StepContentPatch {
   title?: string;
   richTextJson?: unknown;
   annotationJson?: unknown;
+  /** 标注作用于哪张图片；不传时作用于第一张图。 */
+  imageId?: string;
+}
+
+export interface AddImageInput {
+  stepId: string;
+  baseRevision: number;
+  filePath: string;
+  width: number;
+  height: number;
 }
 
 export interface MergeInput {
@@ -55,6 +72,21 @@ function firstIssue(result: {
 }): string {
   const issue = result.error.issues[0];
   return `${issue?.message ?? '内容格式不正确'}${issue?.path.length ? `（${issue.path.join('.')}）` : ''}`;
+}
+
+function pruneCommentMarks(doc: RichTextDoc, validIds: Set<string>): RichTextDoc {
+  return {
+    type: 'doc',
+    content: (doc.content ?? []).map((paragraph) => ({
+      type: 'paragraph',
+      content: (paragraph.content ?? []).map((node) => {
+        const marks = (node.marks ?? []).filter(
+          (mark) => mark.type !== 'comment' || validIds.has(mark.attrs.commentId),
+        );
+        return marks.length > 0 ? { ...node, marks } : { type: 'text' as const, text: node.text };
+      }),
+    })),
+  };
 }
 
 /**
@@ -94,15 +126,18 @@ export class StepService {
   }
 
   private screenshotReadable(step: Step): boolean {
-    if (!step.screenshotPath) return false;
-    const absolute = resolveAssetPath(this.paths.assetsDir, step.screenshotPath);
-    if (!absolute || !existsSync(absolute)) return false;
-    try {
-      const info = statSync(absolute);
-      return info.isFile() && info.size > 64;
-    } catch {
-      return false;
-    }
+    const images = effectiveImages(step);
+    if (images.length === 0) return false;
+    return images.every((image) => {
+      const absolute = resolveAssetPath(this.paths.assetsDir, image.filePath);
+      if (!absolute || !existsSync(absolute)) return false;
+      try {
+        const info = statSync(absolute);
+        return info.isFile() && info.size > 64;
+      } catch {
+        return false;
+      }
+    });
   }
 
   get(id: string): Step {
@@ -116,7 +151,7 @@ export class StepService {
       let title = step.title;
       let richText = step.richText;
       let plainText = step.plainText;
-      let annotation = step.annotation;
+      let images: StepImage[] = effectiveImages(step).map((image) => ({ ...image }));
       let textSource = step.textSource;
       let annotationChanged = false;
 
@@ -137,48 +172,52 @@ export class StepService {
         const parsed = annotationJsonSchema.safeParse(patch.annotationJson);
         if (!parsed.success) throw new AppError('VALIDATION_FAILED', `标注格式不合法：${firstIssue(parsed)}`);
         const nextAnnotation = parsed.data;
-        if (step.imageWidth !== null && step.imageHeight !== null) {
-          if (
-            nextAnnotation.image &&
-            (nextAnnotation.image.width !== step.imageWidth ||
-              nextAnnotation.image.height !== step.imageHeight)
-          ) {
-            throw new AppError('VALIDATION_FAILED', '标注坐标必须基于原图像素尺寸。');
-          }
-          if (!nextAnnotation.image && nextAnnotation.shapes.length > 0) {
-            throw new AppError('VALIDATION_FAILED', '有标注时必须填写原图尺寸。');
-          }
+        const target = patch.imageId ? images.find((image) => image.id === patch.imageId) : images[0];
+        if (!target) throw new AppError('NOT_FOUND', '图片不存在或已被删除。');
+        if (
+          nextAnnotation.image &&
+          (nextAnnotation.image.width !== target.width || nextAnnotation.image.height !== target.height)
+        ) {
+          throw new AppError('VALIDATION_FAILED', '标注坐标必须基于原图像素尺寸。');
         }
-        annotation = nextAnnotation;
-        annotationChanged = JSON.stringify(nextAnnotation) !== JSON.stringify(step.annotation);
+        if (!nextAnnotation.image && nextAnnotation.shapes.length > 0) {
+          throw new AppError('VALIDATION_FAILED', '有标注时必须填写原图尺寸。');
+        }
+        annotationChanged = JSON.stringify(nextAnnotation) !== JSON.stringify(target.annotation);
+        images = images.map((image) =>
+          image.id === target.id ? { ...image, annotation: nextAnnotation } : image,
+        );
       }
 
-      const commentIds = annotation.comments.map((comment) => comment.id);
+      const commentIds = allStepComments(images).map((comment) => comment.id);
       const issues = commentConsistencyIssues(richText, commentIds);
       if (issues.length > 0) throw new AppError('VALIDATION_FAILED', issues[0]!);
 
+      const unsynced = syncStepImages(step, images);
       const same =
         title === step.title &&
         JSON.stringify(richText) === JSON.stringify(step.richText) &&
-        JSON.stringify(annotation) === JSON.stringify(step.annotation);
+        JSON.stringify(unsynced.images) === JSON.stringify(step.images ?? effectiveImages(step));
       if (same) return step;
 
       const now = this.now();
       this.steps.archive(step, 'manual_edit', now);
-      const updated: Step = {
-        ...step,
-        title,
-        richText,
-        plainText,
-        annotation,
-        textSource,
-        sensitiveReview: annotationChanged ? 'unchecked' : step.sensitiveReview,
-        workflowState: 'edited',
-        aiState: step.aiState === 'generating' ? 'none' : step.aiState,
-        confirmedAt: null,
-        revision: step.revision + 1,
-        updatedAt: now,
-      };
+      const updated: Step = syncStepImages(
+        {
+          ...step,
+          title,
+          richText,
+          plainText,
+          textSource,
+          sensitiveReview: annotationChanged ? 'unchecked' : step.sensitiveReview,
+          workflowState: 'edited',
+          aiState: step.aiState === 'generating' ? 'none' : step.aiState,
+          confirmedAt: null,
+          revision: step.revision + 1,
+          updatedAt: now,
+        },
+        images,
+      );
       this.steps.update(updated);
       this.tutorials.touch(step.tutorialId, now);
       return updated;
@@ -210,10 +249,15 @@ export class StepService {
     return this.steps.transaction(() => {
       const step = this.requireStep(id);
       this.requireRevision(step, baseRevision);
-      if (value === 'masked' && countEffectiveMasks(step.annotation) < 1) {
+      const images = effectiveImages(step);
+      const masks = images.reduce((sum, image) => sum + countEffectiveMasks(image.annotation), 0);
+      const anyMosaic = images.some((image) =>
+        image.annotation.shapes.some((shape) => shape.type === 'mosaic'),
+      );
+      if (value === 'masked' && masks < 1) {
         throw new AppError('SENSITIVE_STATE_INVALID', '请先在截图上添加马赛克/遮挡，再标记为“已打码”。');
       }
-      if (value === 'none' && step.annotation.shapes.some((shape) => shape.type === 'mosaic')) {
+      if (value === 'none' && anyMosaic) {
         throw new AppError('SENSITIVE_STATE_INVALID', '步骤中存在打码区域，不能声明“无敏感信息”。');
       }
       if (step.sensitiveReview === value) return step;
@@ -399,45 +443,195 @@ export class StepService {
       }
       const now = this.now();
       this.steps.archive(step, 'manual_edit', now);
+      const images = effectiveImages(step).map((image) => ({ ...image }));
+      const primary = images[0];
       let richText = step.richText;
       let plainText = step.plainText;
-      let annotation: AnnotationJson = step.annotation;
+      let annotation: AnnotationJson = emptyAnnotation();
       const ratioChanged =
-        step.imageWidth !== null &&
-        step.imageHeight !== null &&
-        Math.abs(input.width / input.height - step.imageWidth / step.imageHeight) /
-          (step.imageWidth / step.imageHeight) >
+        primary !== undefined &&
+        Math.abs(input.width / input.height - primary.width / primary.height) /
+          (primary.width / primary.height) >
           0.05;
       if (ratioChanged) {
         richText = stripCommentMarks(step.richText);
         plainText = richTextToPlain(richText);
-        annotation = emptyAnnotation();
-      } else {
+      } else if (primary) {
         annotation = {
-          ...step.annotation,
+          ...primary.annotation,
           image: { width: input.width, height: input.height },
         };
-        if (annotation.shapes.length > 0 && input.width !== step.imageWidth) {
+        if (annotation.shapes.length > 0 && input.width !== primary.width) {
           annotation = emptyAnnotation();
           richText = stripCommentMarks(step.richText);
           plainText = richTextToPlain(richText);
         }
       }
-      const updated: Step = {
-        ...step,
-        richText,
-        plainText,
-        annotation,
-        screenshotPath: input.newScreenshotPath,
-        imageWidth: input.width,
-        imageHeight: input.height,
-        sensitiveReview: 'unchecked',
-        workflowState: 'edited',
-        aiState: step.aiState === 'generating' ? 'none' : step.aiState,
-        confirmedAt: null,
-        revision: step.revision + 1,
-        updatedAt: now,
-      };
+      const nextImages: StepImage[] = primary
+        ? images.map((image, index) =>
+            index === 0
+              ? {
+                  ...image,
+                  kind: 'capture',
+                  filePath: input.newScreenshotPath,
+                  width: input.width,
+                  height: input.height,
+                  annotation,
+                }
+              : image,
+          )
+        : [
+            {
+              id: newId('img'),
+              kind: 'capture',
+              filePath: input.newScreenshotPath,
+              width: input.width,
+              height: input.height,
+              sortOrder: 0,
+              annotation,
+              beforeFilePath: null,
+              beforeWidth: null,
+              beforeHeight: null,
+              createdAt: now,
+            },
+          ];
+      const updated: Step = syncStepImages(
+        {
+          ...step,
+          richText,
+          plainText,
+          sensitiveReview: 'unchecked',
+          workflowState: 'edited',
+          aiState: step.aiState === 'generating' ? 'none' : step.aiState,
+          confirmedAt: null,
+          revision: step.revision + 1,
+          updatedAt: now,
+        },
+        nextImages,
+      );
+      this.steps.update(updated);
+      this.tutorials.touch(step.tutorialId, now);
+      return updated;
+    });
+  }
+
+  /** 手动为步骤追加一张图片（由渲染层选择文件、主进程校验并复制进教程资产目录后调用）。 */
+  addImage(input: AddImageInput): Step {
+    return this.steps.transaction(() => {
+      const step = this.requireStep(input.stepId);
+      this.requireRevision(step, input.baseRevision);
+      const current = effectiveImages(step);
+      if (current.length >= MAX_STEP_IMAGES) {
+        throw new AppError('VALIDATION_FAILED', `每个步骤最多保留 ${MAX_STEP_IMAGES} 张图片。`);
+      }
+      if (!input.filePath.startsWith('tutorials/') || !input.filePath.endsWith('.png')) {
+        throw new AppError('VALIDATION_FAILED', '新增图片必须是本应用教程资产目录中的 PNG 文件。');
+      }
+      if (input.width <= 0 || input.height <= 0) throw new AppError('VALIDATION_FAILED', '图片尺寸不合法。');
+      if (current.some((image) => image.filePath === input.filePath)) {
+        throw new AppError('VALIDATION_FAILED', '这张图片已经在该步骤中。');
+      }
+      const now = this.now();
+      this.steps.archive(step, 'manual_edit', now);
+      const next: StepImage[] = [
+        ...current,
+        {
+          id: newId('img'),
+          kind: 'added',
+          filePath: input.filePath,
+          width: input.width,
+          height: input.height,
+          sortOrder: current.length,
+          annotation: emptyAnnotation(),
+          beforeFilePath: null,
+          beforeWidth: null,
+          beforeHeight: null,
+          createdAt: now,
+        },
+      ];
+      const updated = syncStepImages(
+        {
+          ...step,
+          sensitiveReview: 'unchecked',
+          workflowState: 'edited',
+          aiState: step.aiState === 'generating' ? 'none' : step.aiState,
+          confirmedAt: null,
+          revision: step.revision + 1,
+          updatedAt: now,
+        } as Step,
+        next,
+      );
+      this.steps.update(updated);
+      this.tutorials.touch(step.tutorialId, now);
+      return updated;
+    });
+  }
+
+  /** 删除步骤中的一张图片；允许删空（保存成功但确认/导出会被门禁阻断）。 */
+  removeImage(stepId: string, baseRevision: number, imageId: string): Step {
+    return this.steps.transaction(() => {
+      const step = this.requireStep(stepId);
+      this.requireRevision(step, baseRevision);
+      const current = effectiveImages(step);
+      if (!current.some((image) => image.id === imageId)) {
+        throw new AppError('NOT_FOUND', '图片不存在或已被删除。');
+      }
+      const next = current.filter((image) => image.id !== imageId);
+      const validCommentIds = new Set(allStepComments(next).map((c) => c.id));
+      const pruned = pruneCommentMarks(step.richText, validCommentIds);
+      const richText = validCommentIds.size < allStepComments(current).length ? pruned : step.richText;
+      const now = this.now();
+      this.steps.archive(step, 'manual_edit', now);
+      const updated = syncStepImages(
+        {
+          ...step,
+          richText,
+          plainText: richTextToPlain(richText),
+          sensitiveReview: 'unchecked',
+          workflowState: 'edited',
+          aiState: step.aiState === 'generating' ? 'none' : step.aiState,
+          confirmedAt: null,
+          revision: step.revision + 1,
+          updatedAt: now,
+        } as Step,
+        next,
+      );
+      this.steps.update(updated);
+      this.tutorials.touch(step.tutorialId, now);
+      return updated;
+    });
+  }
+
+  reorderImages(stepId: string, baseRevision: number, orderedIds: string[]): Step {
+    return this.steps.transaction(() => {
+      const step = this.requireStep(stepId);
+      this.requireRevision(step, baseRevision);
+      const current = effectiveImages(step);
+      if (
+        orderedIds.length !== current.length ||
+        new Set(orderedIds).size !== orderedIds.length ||
+        orderedIds.some((id) => !current.some((image) => image.id === id))
+      ) {
+        throw new AppError('VALIDATION_FAILED', '图片排序列表与当前图片不一致，请刷新后重试。');
+      }
+      const now = this.now();
+      this.steps.archive(step, 'manual_edit', now);
+      const next = orderedIds.map((id, index) => {
+        const image = current.find((item) => item.id === id)!;
+        return { ...image, sortOrder: index };
+      });
+      const updated = syncStepImages(
+        {
+          ...step,
+          sensitiveReview: 'unchecked',
+          workflowState: 'edited',
+          aiState: step.aiState === 'generating' ? 'none' : step.aiState,
+          confirmedAt: null,
+          revision: step.revision + 1,
+          updatedAt: now,
+        } as Step,
+        next,
+      );
       this.steps.update(updated);
       this.tutorials.touch(step.tutorialId, now);
       return updated;
@@ -456,34 +650,30 @@ export class StepService {
       const rev = this.steps.getRevision(revisionId);
       if (!rev || rev.stepId !== step.id) throw new AppError('NOT_FOUND', '历史版本不存在。');
       const rich = richTextDocSchema.parse(rev.richText);
-      // 回退只恢复文字；若历史版本引用已不存在的批注，去掉这些失效 mark 而不改批注对象。
-      const validIds = new Set(step.annotation.comments.map((c) => c.id));
-      const safeRich: RichTextDoc = {
-        type: 'doc',
-        content: (rich.content ?? []).map((paragraph) => ({
-          type: 'paragraph',
-          content: (paragraph.content ?? []).map((item) => {
-            const marks = (item.marks ?? []).filter(
-              (mark) => mark.type !== 'comment' || validIds.has(mark.attrs.commentId),
-            );
-            return marks.length > 0 ? { ...item, marks } : { type: 'text' as const, text: item.text };
-          }),
-        })),
-      };
+      const restoredImages: StepImage[] =
+        rev.images && rev.images.length > 0
+          ? rev.images.map((image) => ({ ...image }))
+          : effectiveImages(step);
+      // 回退恢复文字与图片快照；若历史版本引用不存在的批注，去掉这些失效 mark。
+      const validIds = new Set(allStepComments(restoredImages).map((c) => c.id));
+      const safeRich = pruneCommentMarks(rich, validIds);
       const now = this.now();
       this.steps.archive(step, 'restore', now);
-      const updated: Step = {
-        ...step,
-        title: rev.title,
-        richText: safeRich,
-        plainText: richTextToPlain(safeRich),
-        textSource: rev.textSource,
-        aiState: rev.aiState,
-        workflowState: 'edited',
-        confirmedAt: null,
-        revision: step.revision + 1,
-        updatedAt: now,
-      };
+      const updated: Step = syncStepImages(
+        {
+          ...step,
+          title: rev.title,
+          richText: safeRich,
+          plainText: richTextToPlain(safeRich),
+          textSource: rev.textSource,
+          aiState: rev.aiState,
+          workflowState: 'edited',
+          confirmedAt: null,
+          revision: step.revision + 1,
+          updatedAt: now,
+        },
+        restoredImages,
+      );
       this.steps.update(updated);
       this.tutorials.touch(step.tutorialId, now);
       return updated;

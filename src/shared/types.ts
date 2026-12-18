@@ -270,7 +270,7 @@ export interface OverviewData {
 export interface AiRunRecord {
   id: string;
   tutorialId: string;
-  kind: 'draft' | 'cover' | 'review' | 'organize';
+  kind: 'draft' | 'cover' | 'review' | 'organize' | 'deep_draft';
   provider: string;
   model: string;
   promptVersion: string;
@@ -304,6 +304,7 @@ export interface StepContentPatch {
   title?: string;
   richTextJson?: RichTextDoc;
   annotationJson?: AnnotationJson;
+  imageId?: string;
 }
 
 export interface StepMergeInput {
@@ -363,6 +364,8 @@ export interface PrecheckStepInput {
   screenshotPath: string | null;
   imageWidth: number | null;
   imageHeight: number | null;
+  /** 多图步骤的全部图片；省略时回退到上面的 legacy 单图字段。 */
+  images?: { id: string; filePath: string; width: number; height: number; annotation: AnnotationJson }[];
 }
 
 export interface ScreenshotInfo {
@@ -383,6 +386,55 @@ export interface PrecheckInput {
   screenshots: Record<string, ScreenshotInfo | null>;
   format: ExportFormat;
   aiRunning?: boolean;
+}
+
+export interface DeepDraftStepInput {
+  id: string;
+  title: string;
+  description: string;
+  comments: string[];
+  images: {
+    id: string;
+    filePath: string;
+    width: number;
+    height: number;
+    annotation: AnnotationJson;
+    beforeFilePath?: string | null;
+  }[];
+  actionType: string;
+  windowTitle?: string;
+  target?: string;
+  inputSummary?: string;
+}
+
+export interface DeepDraftRequestInput {
+  tutorialId: string;
+  scope: 'all' | 'step';
+  stepId?: string;
+  allowScreenshots: boolean;
+  includeBeforeFrames?: boolean;
+}
+
+export interface DeepDraftStepSuggestion {
+  stepId: string;
+  title: string;
+  description: string;
+  tip: string | null;
+  currentTitle: string;
+  currentDescription: string;
+}
+
+export interface DeepDraftSuggestion {
+  tutorialId: string;
+  scope: 'all' | 'step';
+  tutorialTitle: string;
+  tutorialSummary: string;
+  suggestions: DeepDraftStepSuggestion[];
+  model: string;
+  visionModel: string | null;
+  imagesSent: number;
+  skippedReasons: string[];
+  generatedAt: number;
 }
 
 export interface PrecheckIssue {
@@ -520,6 +572,9 @@ export const IPC = {
   stepListRevisions: 'steps:listRevisions',
   stepRollback: 'steps:rollback',
   stepReplaceScreenshot: 'steps:replaceScreenshot',
+  stepAddImage: 'steps:addImage',
+  stepRemoveImage: 'steps:removeImage',
+  stepReorderImages: 'steps:reorderImages',
   stepRegenerate: 'steps:regenerate',
   aiSettingsGet: 'ai:settings',
   aiSettingsUpdate: 'ai:updateSettings',
@@ -528,6 +583,7 @@ export const IPC = {
   aiReview: 'ai:review',
   aiOrganize: 'ai:organize',
   aiOrganizeApply: 'ai:organizeApply',
+  aiDeepDraft: 'ai:deepDraft',
   overviewGet: 'overview:get',
   aiGenerateDraft: 'ai:generateDraft',
   aiCancel: 'ai:cancel',
@@ -576,6 +632,9 @@ export interface WindowRecipeApi {
     listRevisions(stepId: string): Promise<Result<StepRevisionView[]>>;
     rollback(id: string, revisionId: string, baseRevision: number): Promise<Result<Step>>;
     replaceScreenshot(input: StepReplaceScreenshotInput): Promise<Result<Step>>;
+    addImage(stepId: string, baseRevision: number, dataUrl: string): Promise<Result<Step>>;
+    removeImage(stepId: string, baseRevision: number, imageId: string): Promise<Result<Step>>;
+    reorderImages(stepId: string, baseRevision: number, orderedIds: string[]): Promise<Result<Step>>;
     regenerate(id: string, baseRevision: number): Promise<Result<Step>>;
   };
   ai: {
@@ -586,6 +645,7 @@ export interface WindowRecipeApi {
     review(input: AiReviewInput): Promise<Result<AiReviewResult>>;
     organize(input: AiOrganizeInput): Promise<Result<AiOrganizeResult>>;
     applyOrganize(input: AiOrganizeApplyInput): Promise<Result<AiOrganizeApplyResult>>;
+    deepDraft(input: DeepDraftRequestInput): Promise<Result<DeepDraftSuggestion>>;
     generateDraft(tutorialId: string): Promise<Result<AiJobProgress>>;
     cancel(tutorialId: string): Promise<Result<AiJobProgress | null>>;
     jobState(tutorialId: string): Promise<Result<AiJobProgress | null>>;

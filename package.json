@@ -23,6 +23,7 @@
     "test:e2e:recording": "node tests/e2e/run-e2e-recording.mjs",
     "test:e2e:review": "node tests/e2e/run-e2e-review.mjs",
     "test:e2e:organize": "node tests/e2e/run-e2e-organize.mjs",
+    "test:e2e:deep": "node tests/e2e/run-e2e-deep.mjs",
     "test:rehearsal": "node tests/rehearsal/m1.mjs",
     "perf": "node tests/perf/run-perf.mjs",
     "package:dir": "npm run build && npm run build:uia && electron-builder --win --dir --x64",
