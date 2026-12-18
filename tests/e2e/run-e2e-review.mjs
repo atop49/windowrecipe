@@ -340,8 +340,11 @@ try {
     '文本模型设置保存成功（autoDraft 关闭，Key 不回显）',
   );
   check(
-    !configured.hasVisionKey && configured.visionBaseUrl === '' && configured.visionModel === '',
-    '视觉模型默认未配置，与文本模型互不混用',
+    !configured.hasVisionKey &&
+      configured.visionBaseUrl === '' &&
+      configured.visionModel === '' &&
+      configured.visionEnabled === false,
+    '视觉模型默认未配置且未启用，与文本模型互不混用',
   );
 
   phase('在 AI 助手页面配置并测试视觉模型');
@@ -364,7 +367,7 @@ try {
     visionSaved.visionKeyAvailable === true && visionSaved.hasVisionKey === true,
     '视觉模型配置已加密保存',
   );
-  await untilRead(bodyText, (text) => text.includes('视觉模型已配置'), '视觉模型已配置状态');
+  await untilRead(bodyText, (text) => text.includes('已配置，未启用'), '视觉模型已配置但未启用状态');
   const savedKeyDraft = await page.locator('input[aria-label="视觉模型 API Key"]').inputValue();
   check(savedKeyDraft === '', '视觉模型 API Key 输入框保存后清空，不回显明文');
 
@@ -377,6 +380,16 @@ try {
     200,
   );
   check(visionTested.visionLastTest?.ok === true, '视觉连接测试成功');
+  await page.getByRole('checkbox', { name: /启用视觉模型/ }).check();
+  const visionEnabled = await untilRead(
+    () => call('ai.settings'),
+    (s) => s.visionEnabled === true,
+    '视觉模型开启',
+    10000,
+    200,
+  );
+  check(visionEnabled.visionEnabled === true, '视觉模型需显式开启后才用于图文核对');
+  await untilRead(bodyText, (text) => text.includes('视觉模型已启用'), '视觉模型已启用状态');
   const handshake = mock.requests.find((r) => r.kind === 'handshake' && r.hasImage);
   check(
     Boolean(handshake) &&
@@ -467,14 +480,22 @@ try {
   );
   await shot('review-01-text-only-result.png');
 
-  phase('只读保证：检查不改内容/状态/版本，不写 AI 运行记录');
+  phase('只读保证：检查不改内容/状态/版本，只追加一条 review 运行记录');
   const afterTextDetail = await getDetail(id);
   check(
     JSON.stringify(snapshot(afterTextDetail)) === before,
     '文本检查前后教程/步骤内容、状态与 revision 完全一致',
   );
   const afterTextRuns = await call('ai.runs', id);
-  check(JSON.stringify(afterTextRuns) === JSON.stringify(beforeRuns), 'AI 帮检查不写 ai_runs 运行记录');
+  const textReviewRuns = afterTextRuns.filter((run) => run.kind === 'review');
+  check(
+    afterTextRuns.length === beforeRuns.length + 1 &&
+      textReviewRuns.length === 1 &&
+      afterTextRuns[0].kind === 'review' &&
+      afterTextRuns[0].status === 'completed' &&
+      afterTextRuns[0].requestedSteps === 2,
+    'AI 帮检查只追加 1 条 review 运行记录（用于统计，不含原文）',
+  );
 
   phase('定位步骤：点击发现里的定位按钮可跳转到对应步骤');
   const targetFinding = findings.filter({ hasText: '第 2 步 · 点击确认按钮' });
@@ -551,7 +572,14 @@ try {
     '视觉检查前后教程/步骤内容、状态与 revision 完全一致（只读）',
   );
   const afterVisionRuns = await call('ai.runs', id);
-  check(JSON.stringify(afterVisionRuns) === JSON.stringify(beforeRuns), '视觉检查不新增 ai_runs 记录');
+  check(
+    afterVisionRuns.length === beforeRuns.length + 2 &&
+      afterVisionRuns.filter((run) => run.kind === 'review').length === 2 &&
+      afterVisionRuns[0].kind === 'review' &&
+      afterVisionRuns[0].status === 'completed' &&
+      afterVisionRuns[0].requestedSteps === 1,
+    '视觉检查只追加 1 条 review 运行记录（当前步骤 1 步）',
+  );
   check(errors.length === 0, `检查过程无页面错误（${errors.join(' | ') || '无'}）`);
 
   phase('AI 不可用：明确说明当前不能检查，不调用模型');

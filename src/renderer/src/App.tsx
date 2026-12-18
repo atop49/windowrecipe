@@ -1,6 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, FolderDown, Library, Play, Settings, Sparkles, Trash2, X } from 'lucide-react';
+import {
+  AlertCircle,
+  FolderDown,
+  Gauge,
+  Library,
+  Play,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
 import type { AppInfo, RecordingState } from '@shared/types';
 import { api } from './api';
 import { EditorPage } from './components/EditorPage';
@@ -10,11 +21,14 @@ import { SettingsPage } from './components/SettingsPage';
 import { BakePage } from './components/BakePage';
 import { StartRecordingPage } from './components/StartRecordingPage';
 import { ExportsPage } from './components/ExportsPage';
+import { OverviewPage } from './components/OverviewPage';
+import { SecurityPage } from './components/SecurityPage';
 
 const NAV_ITEMS = [
   { to: '/', label: '教程库', icon: Library, end: true },
   { to: '/record', label: '开始录制', icon: Play, end: false },
   { to: '/ai', label: 'AI 助手', icon: Sparkles, end: false },
+  { to: '/overview', label: '质量概览', icon: Gauge, end: false },
   { to: '/exports', label: '导出记录', icon: FolderDown, end: false },
   { to: '/trash', label: '回收站', icon: Trash2, end: false },
 ] as const;
@@ -26,6 +40,8 @@ const PAGE_TITLES: Array<[string, string]> = [
   ['/record', '开始录制'],
   ['/ai', 'AI 助手'],
   ['/exports', '导出记录'],
+  ['/overview', '质量概览'],
+  ['/security', '安全与隐私'],
 ];
 
 function Shell(): ReactNode {
@@ -109,6 +125,10 @@ function Shell(): ReactNode {
             );
           })}
           <div className="nav-divider" />
+          <NavLink to="/security" className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
+            <ShieldCheck size={18} aria-hidden="true" />
+            <span>安全与隐私</span>
+          </NavLink>
           <NavLink to="/settings" className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}>
             <Settings size={18} aria-hidden="true" />
             <span>设置</span>
@@ -158,6 +178,8 @@ export default function App(): ReactNode {
         <Route path="/record" element={<StartRecordingPage />} />
         <Route path="/ai" element={<SettingsPage mode="ai" />} />
         <Route path="/exports" element={<ExportsPage />} />
+        <Route path="/overview" element={<OverviewPage />} />
+        <Route path="/security" element={<SecurityPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/editor/:id" element={<EditorPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

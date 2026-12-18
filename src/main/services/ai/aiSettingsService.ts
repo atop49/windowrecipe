@@ -18,6 +18,8 @@ interface StoredAi {
 interface StoredVision {
   baseUrl: string;
   model: string;
+  /** 默认关闭：只有用户显式开启后才允许在“AI 帮检查”中发送截图。 */
+  enabled: boolean;
   apiKeyEnc?: string;
   lastTest?: { ok: boolean; message: string; at: number } | null;
 }
@@ -85,6 +87,7 @@ export class AiSettingsService {
     return {
       baseUrl: typeof vision.baseUrl === 'string' ? vision.baseUrl : '',
       model: typeof vision.model === 'string' ? vision.model : '',
+      enabled: vision.enabled === true,
       apiKeyEnc: typeof vision.apiKeyEnc === 'string' && vision.apiKeyEnc ? vision.apiKeyEnc : undefined,
       lastTest:
         vision.lastTest && typeof vision.lastTest === 'object' && typeof vision.lastTest.ok === 'boolean'
@@ -120,6 +123,7 @@ export class AiSettingsService {
       lastTest: data.lastTest ?? null,
       visionBaseUrl: data.vision?.baseUrl ?? '',
       visionModel: data.vision?.model ?? '',
+      visionEnabled: data.vision?.enabled === true,
       hasVisionKey: Boolean(data.vision?.apiKeyEnc),
       visionKeyAvailable: this.encryptionAvailable(),
       visionLastTest: data.vision?.lastTest ?? null,
@@ -128,7 +132,7 @@ export class AiSettingsService {
 
   update(patch: AiSettingsPatch): AiSettingsView {
     const next = this.stored();
-    const vision: StoredVision = next.vision ?? { baseUrl: '', model: '' };
+    const vision: StoredVision = next.vision ?? { baseUrl: '', model: '', enabled: false };
     let keyChanged = false;
     let visionChanged = false;
     if (patch.baseUrl !== undefined) {
@@ -188,6 +192,7 @@ export class AiSettingsService {
       vision.apiKeyEnc = undefined;
       visionChanged = true;
     }
+    if (patch.visionEnabled !== undefined) vision.enabled = patch.visionEnabled === true;
     if (patch.visionApiKey !== undefined) {
       const key = patch.visionApiKey.trim();
       if (!key)
@@ -249,6 +254,7 @@ export class AiSettingsService {
   /** 视觉模型独立配置：Base URL、模型名与 Key 都填写了才算可用。 */
   getVisionRuntimeConfig(): AiVisionRuntimeConfig | null {
     const vision = this.stored().vision;
+    if (!vision?.enabled) return null;
     if (!vision?.apiKeyEnc || !vision.baseUrl || !vision.model) return null;
     if (!this.encryptionAvailable()) return null;
     try {
@@ -268,6 +274,9 @@ export class AiSettingsService {
   /** 未配置/不可用时返回 null，由检查服务把图文核对标记为“未检查”，不影响文本检查。 */
   visionUnavailableReason(): string | null {
     const vision = this.stored().vision;
+    if (!vision?.enabled) {
+      return '视觉模型未启用（请在“AI 助手”设置中开启“启用视觉模型”）。';
+    }
     if (!vision || !vision.baseUrl || !vision.model || !vision.apiKeyEnc) {
       return '未配置视觉模型（需填写视觉模型 Base URL、模型名与 API Key）。';
     }
@@ -408,7 +417,7 @@ export class AiSettingsService {
       lastTest = { ok: false, message, at: this.now() };
     }
     const next = this.stored();
-    next.vision = { ...(next.vision ?? { baseUrl: '', model: '' }), lastTest };
+    next.vision = { ...(next.vision ?? { baseUrl: '', model: '', enabled: false }), lastTest };
     this.save(next);
     return this.getView();
   }

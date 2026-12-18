@@ -30,6 +30,8 @@ import { AiClient } from './services/ai/aiClient';
 import { AiSettingsService } from './services/ai/aiSettingsService';
 import { AiDraftService } from './services/ai/aiDraftService';
 import { AiReviewService } from './services/ai/aiReview';
+import { AiOrganizeService } from './services/ai/aiOrganize';
+import { OverviewService } from './services/overviewService';
 import { PrecheckService } from './services/export/precheckService';
 import { ExportService } from './services/export/exportService';
 import { ElectronBaker, ElectronPdfRenderer } from './services/export/electronExportRuntime';
@@ -659,7 +661,16 @@ async function bootstrap(): Promise<void> {
     client: aiClient,
     baker: exportBaker,
     assetsDir: paths.assetsDir,
+    runs: aiRuns,
   });
+  const aiOrganize = new AiOrganizeService({
+    tutorials: tutorialRepo,
+    steps: stepRepo,
+    settings: aiSettings,
+    client: aiClient,
+    runs: aiRuns,
+  });
+  const overview = new OverviewService({ db, paths, aiRuns });
   exportService = new ExportService({
     precheck: precheckService,
     jobs: new ExportJobRepository(db),
@@ -720,6 +731,8 @@ async function bootstrap(): Promise<void> {
     ai: aiDraft,
     aiSettings,
     aiReview,
+    aiOrganize,
+    overview,
     aiRuns,
     export: exportService,
     recordingPrefs: {

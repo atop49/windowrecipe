@@ -93,6 +93,7 @@ export interface AiSettingsView {
   lastTest: { ok: boolean; message: string; at: number } | null;
   visionBaseUrl: string;
   visionModel: string;
+  visionEnabled: boolean;
   hasVisionKey: boolean;
   visionKeyAvailable: boolean;
   visionLastTest: { ok: boolean; message: string; at: number } | null;
@@ -110,6 +111,7 @@ export interface AiSettingsPatch {
   visionModel?: string;
   visionApiKey?: string;
   clearVisionKey?: boolean;
+  visionEnabled?: boolean;
 }
 
 export type AiReviewScope = 'tutorial' | 'step';
@@ -163,10 +165,112 @@ export interface AiReviewInput {
   allowScreenshots?: boolean;
 }
 
+export type AiOrganizeConfidence = 'high' | 'medium' | 'low';
+
+interface AiOrganizeSuggestionBase {
+  id: string;
+  reason: string;
+  confidence: AiOrganizeConfidence;
+}
+
+export interface AiMergeSuggestion extends AiOrganizeSuggestionBase {
+  kind: 'merge';
+  stepIds: [string, string];
+  title: string;
+  description: string;
+}
+
+export interface AiSplitSuggestion extends AiOrganizeSuggestionBase {
+  kind: 'split';
+  stepId: string;
+  firstTitle: string;
+  firstDescription: string;
+  secondTitle: string;
+  secondDescription: string;
+}
+
+export interface AiCompleteSuggestion extends AiOrganizeSuggestionBase {
+  kind: 'complete';
+  title: string;
+  description: string;
+}
+
+export type AiOrganizeSuggestion = AiMergeSuggestion | AiSplitSuggestion | AiCompleteSuggestion;
+
+export interface AiOrganizeInput {
+  tutorialId: string;
+}
+
+export interface AiOrganizeResult {
+  tutorialId: string;
+  model: string;
+  suggestions: AiOrganizeSuggestion[];
+  /** 生成建议时各步骤的 revision 快照；应用时必须仍一致，避免覆盖人工编辑。 */
+  baseRevisions: Record<string, number>;
+  generatedAt: number;
+}
+
+export interface AiOrganizeApplyInput {
+  tutorialId: string;
+  suggestion: AiOrganizeSuggestion;
+  baseRevisions: Record<string, number>;
+}
+
+export interface AiOrganizeApplyResult {
+  tutorialId: string;
+  steps: Step[];
+  tutorial: Tutorial;
+  appliedKind: AiOrganizeSuggestion['kind'];
+}
+
+export interface OverviewTutorialStats {
+  total: number;
+  trashed: number;
+  steps: number;
+  confirmed: number;
+  draft: number;
+  edited: number;
+  sensitiveUnchecked: number;
+  missingScreenshots: number;
+  /** 所有有效步骤均已确认、敏感自查完成且截图存在可读的教程数（与导出预检口径一致）。 */
+  ready: number;
+}
+
+export interface OverviewAiStats {
+  total: number;
+  completed: number;
+  failed: number;
+  cancelled: number;
+  running: number;
+  review: number;
+  organize: number;
+  /** completed / (completed + failed + cancelled)；没有已结束任务时为 null。 */
+  successRate: number | null;
+  avgLatencyMs: number | null;
+}
+
+export interface OverviewExportStats {
+  total: number;
+  completed: number;
+  failed: number;
+  cancelled: number;
+  pdf: number;
+  html: number;
+  md: number;
+}
+
+export interface OverviewData {
+  generatedAt: number;
+  tutorials: OverviewTutorialStats;
+  ai: OverviewAiStats;
+  exports: OverviewExportStats;
+  recentRuns: AiRunRecord[];
+}
+
 export interface AiRunRecord {
   id: string;
   tutorialId: string;
-  kind: 'draft' | 'cover';
+  kind: 'draft' | 'cover' | 'review' | 'organize';
   provider: string;
   model: string;
   promptVersion: string;
@@ -422,6 +526,9 @@ export const IPC = {
   aiTestConnection: 'ai:testConnection',
   aiTestVisionConnection: 'ai:testVisionConnection',
   aiReview: 'ai:review',
+  aiOrganize: 'ai:organize',
+  aiOrganizeApply: 'ai:organizeApply',
+  overviewGet: 'overview:get',
   aiGenerateDraft: 'ai:generateDraft',
   aiCancel: 'ai:cancel',
   aiJobState: 'ai:jobState',
@@ -477,11 +584,16 @@ export interface WindowRecipeApi {
     testConnection(): Promise<Result<AiSettingsView>>;
     testVisionConnection(): Promise<Result<AiSettingsView>>;
     review(input: AiReviewInput): Promise<Result<AiReviewResult>>;
+    organize(input: AiOrganizeInput): Promise<Result<AiOrganizeResult>>;
+    applyOrganize(input: AiOrganizeApplyInput): Promise<Result<AiOrganizeApplyResult>>;
     generateDraft(tutorialId: string): Promise<Result<AiJobProgress>>;
     cancel(tutorialId: string): Promise<Result<AiJobProgress | null>>;
     jobState(tutorialId: string): Promise<Result<AiJobProgress | null>>;
     runs(tutorialId?: string): Promise<Result<AiRunRecord[]>>;
     onProgress(callback: (progress: AiJobProgress) => void): () => void;
+  };
+  overview: {
+    get(): Promise<Result<OverviewData>>;
   };
   export: {
     precheck(tutorialId: string, format: ExportFormat): Promise<Result<PrecheckResult>>;

@@ -10,12 +10,15 @@ import type { StepService } from './services/stepService';
 import type { AiDraftService } from './services/ai/aiDraftService';
 import type { AiSettingsService } from './services/ai/aiSettingsService';
 import type { AiReviewService } from './services/ai/aiReview';
+import { organizeApplyInputSchema, type AiOrganizeService } from './services/ai/aiOrganize';
+import type { OverviewService } from './services/overviewService';
 import type { AiRunRepository } from './db/aiRunRepository';
 import type { ExportService } from './services/export/exportService';
 import { PURGE_CONFIRMATION, TUTORIAL_ID_RE, type TutorialService } from './services/tutorialService';
 import type {
   AiSettingsPatch,
   AiReviewInput,
+  AiOrganizeInput,
   ExportStartInput,
   StepContentPatch,
   StepMergeInput,
@@ -32,6 +35,8 @@ export interface IpcDependencies {
   ai: AiDraftService;
   aiSettings: AiSettingsService;
   aiReview: AiReviewService;
+  aiOrganize: AiOrganizeService;
+  overview: OverviewService;
   aiRuns: AiRunRepository;
   export: ExportService;
   recordingPrefs: {
@@ -115,6 +120,7 @@ const aiSettingsPatchSchema = z
     visionModel: z.string().max(100).optional(),
     visionApiKey: z.string().max(500).optional(),
     clearVisionKey: z.boolean().optional(),
+    visionEnabled: z.boolean().optional(),
   })
   .strict();
 
@@ -326,6 +332,18 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IPC.aiReview, (input) =>
     deps.aiReview.review(parseWith(aiReviewInputSchema, input, 'AI 检查参数') as AiReviewInput),
   );
+  handle(IPC.aiOrganize, (input) =>
+    deps.aiOrganize.organize({
+      tutorialId: parseWith(idSchema, (input as AiOrganizeInput | undefined)?.tutorialId, '教程编号'),
+    }),
+  );
+  handle(IPC.aiOrganizeApply, (input) => {
+    const parsed = parseWith(organizeApplyInputSchema, input, '整理建议参数');
+    return deps.aiOrganize.applyOrganize({
+      ...parsed,
+      tutorialId: parseWith(idSchema, parsed.tutorialId, '教程编号'),
+    });
+  });
   handle(IPC.aiGenerateDraft, (tutorialId) =>
     deps.ai.startManualDraft(parseWith(idSchema, tutorialId, '教程编号')),
   );
@@ -357,6 +375,7 @@ export function registerIpc(deps: IpcDependencies): void {
     deps.export.locateFile(parseWith(exportJobIdSchema, jobId, '导出记录编号'));
     return { located: true as const };
   });
+  handle(IPC.overviewGet, () => deps.overview.get());
 }
 
 /** 供 main 进程清理 handler（测试或热重载时使用）。 */

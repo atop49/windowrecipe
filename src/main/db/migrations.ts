@@ -223,6 +223,35 @@ export const MIGRATIONS: Migration[] = [
   { version: 2, name: 'step_confirmed_at', sql: MIGRATION_002_SQL },
   { version: 3, name: 'export_jobs_cancelled', sql: MIGRATION_003_SQL },
   { version: 4, name: 'actions_pointer_scroll_key', sql: MIGRATION_004_SQL },
+  {
+    version: 5,
+    name: 'ai_run_review_organize_kinds',
+    sql: `
+CREATE TABLE ai_runs_v5 (
+  id TEXT PRIMARY KEY,
+  tutorial_id TEXT NOT NULL REFERENCES tutorials(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('draft', 'cover', 'review', 'organize')),
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  prompt_version TEXT NOT NULL,
+  requested_steps INTEGER NOT NULL DEFAULT 0,
+  succeeded_steps INTEGER NOT NULL DEFAULT 0,
+  fallback_steps INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL CHECK (status IN ('running', 'completed', 'failed', 'cancelled')),
+  latency_ms INTEGER,
+  error_code TEXT,
+  created_at INTEGER NOT NULL,
+  finished_at INTEGER
+);
+INSERT INTO ai_runs_v5 (id, tutorial_id, kind, provider, model, prompt_version, requested_steps,
+  succeeded_steps, fallback_steps, status, latency_ms, error_code, created_at, finished_at)
+  SELECT id, tutorial_id, kind, provider, model, prompt_version, requested_steps,
+    succeeded_steps, fallback_steps, status, latency_ms, error_code, created_at, finished_at FROM ai_runs;
+DROP TABLE ai_runs;
+ALTER TABLE ai_runs_v5 RENAME TO ai_runs;
+CREATE INDEX idx_ai_runs_tutorial ON ai_runs(tutorial_id, created_at DESC);
+`,
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

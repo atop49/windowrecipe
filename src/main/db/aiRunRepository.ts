@@ -5,7 +5,7 @@ import { newId } from './ids';
 interface AiRunRow {
   id: string;
   tutorial_id: string;
-  kind: 'draft' | 'cover';
+  kind: AiRunRecord['kind'];
   provider: string;
   model: string;
   prompt_version: string;
@@ -43,7 +43,7 @@ export class AiRunRepository {
 
   create(input: {
     tutorialId: string;
-    kind: 'draft' | 'cover';
+    kind: AiRunRecord['kind'];
     provider: string;
     model: string;
     promptVersion: string;

@@ -1,6 +1,6 @@
-# WindowRecipe 测试报告（迭代一、迭代二、迭代三、迭代四、迭代五）
+# WindowRecipe 测试报告（迭代一至迭代六）
 
-> 阅读说明：§1–§10 是 2026-12-17 下午迭代一收尾时的事实记录，§11 是迭代二（编辑器、标注、AI 初稿、状态机）的验证记录，均保持原文不回改；迭代三（导出前确定性预检、PDF/HTML/Markdown 导出、降级确认、烘焙、导出历史）的验证结果与边界见 §12；迭代四（录制采集增强、前后双帧、界面重构、新主题、安装版验收）的验证结果、纠正与边界见 §13；**迭代五（AI 帮检查：只读审校、可选视觉图文核对、视觉模型独立配置）的结果、边界与证据见 §14**。当前完成度以 §14、`README.md` 与 `docs/iterations/iter-5-ai-review.md` 为准；较早轮次中“未覆盖安装”“105 单测”“旧安装包哈希”等是当时事实，迭代五更换了构建与验证范围，其余未完成项（人工口述彩排、视频、全新 Windows 账户/VM、真实外部 AI 等）继续保留。
+> 阅读说明：§1–§10 是 2026-12-17 下午迭代一收尾时的事实记录，§11 是迭代二（编辑器、标注、AI 初稿、状态机）的验证记录，均保持原文不回改；迭代三（导出前确定性预检、PDF/HTML/Markdown 导出、降级确认、烘焙、导出历史）的验证结果与边界见 §12；迭代四（录制采集增强、前后双帧、界面重构、新主题、安装版验收）的验证结果、纠正与边界见 §13；迭代五（AI 帮检查：只读审校、可选视觉图文核对、视觉模型独立配置）的结果、边界与证据见 §14；**迭代六（AI 整理建议、质量概览、安全与隐私页、视觉模型默认关闭）的结果、边界与证据见 §15**。当前完成度以 §15、`README.md` 与 `docs/iterations/iter-6-ai-organize-overview-security.md` 为准；较早轮次中“未实现 A1/A2”“检查不写 ai_runs”“旧安装包哈希”等是当时事实，迭代六实现了 A1/A2/A3 并调整了视觉授权与运行记录口径；其余未完成项（人工口述彩排、视频、全新 Windows 账户/VM、真实外部 AI 等）继续保留。
 
 - 项目：WindowRecipe 桌面操作捕获与 AI 图文教程制作工具
 - 测试日期：2026-12-17
@@ -369,3 +369,57 @@ npm run package
 
 - 复现：`npm run verify`；`npm run test:e2e:review`；`npm run test:e2e`；`npm run test:e2e:ai`；`npm run test:e2e:export`；`npm run test:e2e:recording`；打包版/安装版通过 `WR_E2E_EXE` 指向 `release/win-unpacked/WindowRecipe.exe` 或 `%LOCALAPPDATA%\Programs\WindowRecipe\WindowRecipe.exe` 并设置独立 `WR_E2E_OUT`；彩排用 `WR_REHEARSAL_EXE`、`WR_REHEARSAL_ALT_HOTKEYS=1`、`WR_REHEARSAL_EVID`。
 - 证据目录：`docs/evidence/iter-5/`（`review/` 4 张应用内截图 + `review-e2e-result.json`；`rehearsal/` 打包版与安装版结果 JSON；`logs/` 各套 verify/E2E/彩排/打包日志；`summary.txt`）。完整桌面录屏/彩排截图与 `_work/` 原始产物不入库；实现说明见 `docs/iterations/iter-5-ai-review.md`。
+
+## 15. 迭代六验证记录（AI 整理建议、质量概览、安全与隐私、视觉模型默认关闭）
+
+日期：2026-12-18 晚间。详细实现、取舍与证据索引见 `docs/iterations/iter-6-ai-organize-overview-security.md`。
+
+### 15.1 范围与实现摘要
+
+- **A1 AI 整理建议**：新增主进程 `src/main/services/ai/aiOrganize.ts`（文本模型，最多 6 条合并 `merge` / 拆分 `split` / 补全 `complete` 建议；不发送截图/格式/标注/批注；生成只写 `ai_runs(kind='organize')` 不改教程）+ 编辑页 `AiOrganizeDialog.tsx`（每条建议需二次确认应用；忽略、取消、重新生成；过期 revision 拒绝且不写入；事务内归档旧版）。合并保留主步骤截图/标注并软删除次步骤；拆分为原步骤（保留截图）+ 紧邻的新步骤（无截图）；补全追加无截图步骤；受影响步骤回到 `edited`/敏感 `unchecked`。共享类型/IPC/preload 已增加 `ai.organize`、`ai.applyOrganize` 等契约；`ai_runs` 新增 `review`、`organize` 任务类型（迁移 **v5 `ai_run_review_organize_kinds`**，重建 ai_runs 约束）。
+- **A2 质量概览**：新增 `src/main/services/overviewService.ts` + `OverviewPage.tsx`（侧栏 `/overview`）：只读聚合未删除教程/回收站、步骤总数/草稿/已编辑/已确认/确认率/整篇就绪、待处理项（未自查/缺截图/未确认，与预检同口径）、AI 使用情况（总次数、成功/失败/取消、成功率、平均耗时、任务类型分布与最近运行，不含 Key/提示词/正文）、导出任务（总数/完成/失败/取消与格式分布）；刷新仅重算本地数据库，无 AI/网络请求。
+- **A3 安全与隐私**：新增 `docs/security-privacy.md`（七节：核心原则、数据与存储、权限与采集范围、AI 与网络传输、人工决定与可逆性、已知边界、文档同步）与应用内 `SecurityPage.tsx`（侧栏 `/security`），逐项说明本地数据、权限、AI 发送/不发送内容、视觉截图双重门槛、只读/可逆边界与已知限制。
+- **B1 视觉默认关闭**：`aiSettingsService.ts` 新增独立持久化开关 `visionEnabled`（默认 `false`，需在 AI 助手页视觉模型卡片勾选“启用视觉模型…”并保存）；`visionUnavailableReason()` 在关闭时返回原因，`getVisionRuntimeConfig()` 返回 null；AI 帮检查时 C 图文一致性在未启用/未配置/用户未勾选授权时标“未检查”并写明原因，不发任何视觉请求；每次打开弹窗授权默认不勾选；`aiReview.ts` 写入 `ai_runs(kind='review')` 元数据（供概览统计，不存提示词/正文/结果，仍不改教程内容）；提示词强化分屏/多窗口只判断可见区域与不确定性表述；弹窗、设置页与文档口径已同步（旧“不写 ai_runs”说法已更正）。
+- 测试靶机 `tests/e2e/fixtures/input-target/main.js` 增加 `force-renderer-accessibility`，解决打包版彩排中靶机输入摘要偶发为空的问题（非业务代码改动）。
+
+### 15.2 自动化结果（最终工作区）
+
+| 项目 | 结果 | 说明 |
+| --- | --- | --- |
+| `npm run format:check`、`npm run lint`、`npm run typecheck`、`npm run build`、`npm run verify` | 通过 | 2026-12-18，单测 **10 文件 122 项**（新增 `tests/unit/aiOrganize.test.ts`、`tests/unit/overviewService.test.ts`；`aiReview.test.ts` 增加视觉关闭/授权与 review 元数据断言） |
+| `npm run test:e2e` | **42/42** | 开发版；安装版复跑同样通过 |
+| `npm run test:e2e:ai` | **25/25** | 开发版；安装版复跑同样通过 |
+| `npm run test:e2e:export` | **41/41** | 开发版；安装版复跑同样通过 |
+| `npm run test:e2e:recording` | **35/35** | 开发版；安装版复跑同样通过 |
+| `npm run test:e2e:review` | **36/36** | 新增视觉默认关闭→界面开启→测试视觉连接（1×1 测试图）→未授权仅文本（0 视觉请求、C 未检查）→按次勾选授权后视觉检查→`ai_runs(kind='review')` 元数据计数、只读保护、定位步骤、关闭 AI 零请求等断言；开发版与安装版均通过 |
+| `npm run test:e2e:organize`（新增） | **28/28** | 生成建议不改教程（步骤/截图/状态前后一致）、ai_runs organize 记录、忽略/取消/二次确认应用拆分（3→4，原步骤保留截图、新步骤无图、`edited`/`unchecked`、归档可回滚）、补全（4→5 追加末尾、无图）、两次整理记录且应用不调用 AI、概览统计口径与只读刷新、安全隐私页七节、0 页面错误；开发版与安装版均通过 |
+
+### 15.3 打包、安装与性能口径
+
+- 安装包：`release/WindowRecipe-1.0.0-x64-setup.exe`，**128,841,500 字节**，2026-12-18 21:31:13 生成，SHA-256 **`FC8D241747E9E5FD798815F56875E677B58D32190156618258E0C85384C0D782`**；`win-unpacked/WindowRecipe.exe` SHA-256 `E3FDEAECBD3BEFFD81672E1BDD39DA242022311EBB6EB9B436B5A6341E8084DF`；`UiaHelper.exe` SHA-256 `0D90E9C2B64272E6C73DE064B2A53BDEFDAA0C2DE00D773FB0B7E3E9C9FC1D31`。
+- 覆盖安装：`/S` 静默安装到本机后安装目录 `WindowRecipe.exe`/`UiaHelper.exe` 哈希与打包目录一致；安装版上六套 E2E 全部通过（42 / 25 / 41 / 35 / 36 / 28）。
+- 彩排（`tests/rehearsal/m1.mjs`，备用热键）：打包版 **42/42**，31,533 ms，热键 38/28/20/65 ms，录制中内存均值 623.5 MB、CPU 原始均值 26%（折算整机约 0.8%），空闲 684 MB；安装版 **42/42**，31,048 ms，热键 23/24/24/63 ms，内存均值 632 MB、CPU 原始均值 13.3%（整机约 0.4%），空闲 740.6 MB。结果 JSON 见 `docs/evidence/iter-6/rehearsal/`。
+- 打包版六套 E2E（`WR_E2E_EXE` 指向 `release/win-unpacked/WindowRecipe.exe`）均通过；打包版录制首轮曾在 HUD 拖动断言处偶发失败，单独重跑通过（非业务逻辑变更后复测通过）；打包版彩排两次失败后定位为测试靶机可访问名称不稳定，修复靶机后通过。
+- 自动化均使用临时/隔离 `WR_USER_DATA_DIR`；真实默认用户目录未被改写。默认数据仍为旧 schema，首次手动启动 v5 安装版时由迁移器自动重建 `ai_runs` 扩展任务类型；本轮未手工在默认目录执行迁移（如遇问题请先备份 `%APPDATA%\windowrecipe`）。
+
+### 15.4 发现并修复的问题 / 文案纠正
+
+- 整理 E2E：页脚“只生成建议…”不在弹窗 `data-testid` 节点内，改断言页面文本；概览初始期望把“已编辑/草稿”数量写反（拆分新步骤与补全步骤为已编辑，初始三步中保留 2 个草稿），修正期望后 28 项通过；弹窗截图增加动画等待。
+- 安全与隐私页：数据与 AI 传输表所在卡片增加跨列样式（`security-card-wide`）避免窄列裁切，截图已复核。
+- 文案纠正：README/安全文档不再称“应用无默认远程地址”（实际默认填入 `https://api.deepseek.com`、可改任意兼容服务）；删除“整理建议最多 30 步/14 天”的错误描述（实际发送全部未删除步骤摘要，最多 6 条建议）；更正“AI 帮检查不写 ai_runs”（现写 `review` 元数据，不保存提示词、正文或结果）；`visionEnabled` 默认关闭后，AI 帮检查 E2E 断言与设置页提示同步调整。
+
+### 15.5 已知边界与未验证项
+
+1. **真实外部文本/视觉 AI 仍未验收**：全部端到端使用本地 mock OpenAI 兼容服务（文本/视觉），未向真实收费接口发送请求；外部模型对严格 JSON、中文短句、多模态消息的遵循度可能不同。
+2. **AI 整理仅给建议**：应用建议会改变教程结构（合并软删次步骤、拆分/补全产生无截图步骤），需人工重新确认与补图；无“一键全部应用”；过期 revision 冲突拒绝；AI 失败/非法输出不改教程。历史版本可回滚，但不完整到截图级。
+3. **质量概览仅本地汇总**：不统计未保存草稿；不推送实时刷新；不替代导出预检。
+4. **视觉模型默认关闭**：需显式启用并逐次勾选授权；每次最多 15 张（按现有实现口径）、仅操作后帧烘焙 PNG；不处理分屏/多窗口完整性；无 OCR。真实模型视觉能力未实测。
+5. **历史遗留**：作者本人 5 分钟口述彩排、3 分钟演示视频、最终作品说明文档/AI 使用说明定稿；全新 Windows 测试账户/VM、真实密码框/多显示器/长时稳定性/崩溃恢复/超大导出/磁盘不足；C（受控 Agent 工具调用）与 P1 项未实现。
+6. 安装包未签名；`release/`、`_work/` 与完整桌面截图不入库。
+
+### 15.6 证据索引
+
+- `docs/evidence/iter-6/ui/`：organize-01…05、review-00…03 共 9 张应用内截图；
+- `docs/evidence/iter-6/e2e/`：`final-verify.log`、打包版 AI/导出/录制/审查/整理日志、开发版整理日志、安装版六套 E2E 与彩排日志；
+- `docs/evidence/iter-6/rehearsal/`：打包版与安装版 `rehearsal-result.json`；
+- `docs/security-privacy.md`、`docs/iterations/iter-6-ai-organize-overview-security.md`；复现命令见迭代六记录 §7 与 README「开发与测试」。

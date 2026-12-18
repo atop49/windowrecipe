@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronUp,
+  Combine,
   Download,
   FileText,
   GripVertical,
@@ -18,6 +19,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import type {
+  AiOrganizeApplyResult,
+  AiOrganizeSuggestion,
   AiJobProgress,
   AiSettingsView,
   AnnotationJson,
@@ -43,6 +46,7 @@ import { ErrorBanner, LoadingBlock, NoticeBanner, Spinner } from './Bits';
 import { Modal } from './Modal';
 import { ExportDialog } from './ExportDialog';
 import { AiReviewDialog } from './AiReviewDialog';
+import { AiOrganizeDialog } from './AiOrganizeDialog';
 import { RichTextEditor, type SelectionInfo } from './RichTextEditor';
 import { AnnotationEditor } from './AnnotationEditor';
 
@@ -200,6 +204,7 @@ export function EditorPage(): ReactNode {
   const [splitOffset, setSplitOffset] = useState(0);
   const [exportOpen, setExportOpen] = useState(false);
   const [aiReviewOpen, setAiReviewOpen] = useState(false);
+  const [organizeOpen, setOrganizeOpen] = useState(false);
   const [frame, setFrame] = useState<'after' | 'before'>('after');
 
   const [dragId, setDragId] = useState<string | null>(null);
@@ -552,6 +557,35 @@ export function EditorPage(): ReactNode {
   function locateReviewStep(stepId: string): void {
     setAiReviewOpen(false);
     void selectStep(stepId);
+  }
+
+  async function openAiOrganize(): Promise<void> {
+    if (busy !== null || editingLocked) return;
+    setError(null);
+    const allowed = await withCleanDraft();
+    if (!allowed) return;
+    setOrganizeOpen(true);
+  }
+
+  function handleOrganizeApplied(applied: AiOrganizeApplyResult, suggestion: AiOrganizeSuggestion): void {
+    setOrganizeOpen(false);
+    applySteps(applied.steps);
+    syncMetaFromServer(applied.tutorial);
+    const previousId = selectedIdRef.current;
+    const nextSelected = applied.steps.find((item) => item.id === previousId) ?? applied.steps[0] ?? null;
+    if (nextSelected) {
+      loadStep(nextSelected);
+    } else {
+      setSelectedBoth(null);
+      baseRef.current = null;
+      setDraftBoth(null);
+    }
+    const kindText =
+      suggestion.kind === 'merge' ? '合并步骤' : suggestion.kind === 'split' ? '拆分步骤' : '补全步骤';
+    setNotice({
+      tone: 'success',
+      text: `已应用 AI 整理建议（${kindText}）。受影响的步骤已标记为“已编辑”并保留历史版本，请检查后重新确认。`,
+    });
   }
 
   async function ensureExportable(): Promise<boolean> {
@@ -1207,6 +1241,17 @@ export function EditorPage(): ReactNode {
           </button>
           <button
             type="button"
+            className="btn ghost small"
+            onClick={() => void openAiOrganize()}
+            disabled={busy !== null || editingLocked || steps.length === 0}
+            title="让 AI 提出合并、拆分或补全步骤的建议；不会直接改动教程，每条建议都需要你确认后才会应用。"
+            data-testid="open-ai-organize"
+          >
+            <Combine size={14} aria-hidden="true" />
+            AI 整理建议
+          </button>
+          <button
+            type="button"
             className="btn soft small"
             onClick={() => void startManualDraft()}
             disabled={aiRunning || busy !== null || editingLocked || steps.length === 0}
@@ -1858,6 +1903,16 @@ export function EditorPage(): ReactNode {
         aiSettings={aiSettings}
         onClose={() => setAiReviewOpen(false)}
         onLocateStep={locateReviewStep}
+      />
+
+      <AiOrganizeDialog
+        open={organizeOpen}
+        tutorialId={tutorialId}
+        steps={steps}
+        aiSettings={aiSettings}
+        onClose={() => setOrganizeOpen(false)}
+        onLocateStep={(stepId) => void selectStep(stepId)}
+        onApplied={handleOrganizeApplied}
       />
 
       <Modal

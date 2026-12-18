@@ -18,6 +18,7 @@ import type { Step } from '../../../shared/schemas/step';
 import { resolveAssetPath } from '../../paths';
 import type { TutorialRepository } from '../../db/tutorialRepository';
 import type { StepRepository } from '../../db/stepRepository';
+import type { AiRunRepository } from '../../db/aiRunRepository';
 import type { AiModelConfig, ChatMessage } from './aiClient';
 import { extractJsonObject, type AiClient } from './aiClient';
 import type { AiSettingsService, AiVisionRuntimeConfig } from './aiSettingsService';
@@ -100,6 +101,7 @@ export class AiReviewService {
       steps: StepRepository;
       settings: AiSettingsService;
       client: AiClient;
+      runs?: AiRunRepository;
       baker: { bake(input: BakeInput): Promise<Buffer> };
       assetsDir: string;
       now?: () => number;
@@ -299,69 +301,105 @@ export class AiReviewService {
     }
 
     const config = this.deps.settings.requireConfig();
-    const sendWindowTitle = config.sendWindowTitle;
-    const textFindings = await this.checkText(tutorial, targetSteps, input.scope, config, sendWindowTitle);
+    const startedAt = this.now();
+    const runId = this.deps.runs?.create({
+      tutorialId: tutorial.id,
+      kind: 'review',
+      provider: config.provider,
+      model: config.model,
+      promptVersion: AI_REVIEW_PROMPT_VERSION,
+      requestedSteps: targetSteps.length,
+      now: startedAt,
+    });
+    try {
+      const sendWindowTitle = config.sendWindowTitle;
+      const textFindings = await this.checkText(tutorial, targetSteps, input.scope, config, sendWindowTitle);
 
-    let imageText: AiReviewCoverageItem;
-    let imageFindings: AiReviewFinding[] = [];
-    const visionReason = this.deps.settings.visionUnavailableReason();
-    if (visionReason) {
-      imageText = { status: 'skipped', message: `未进行图文核对：${visionReason}` };
-    } else if (!input.allowScreenshots) {
-      imageText = {
-        status: 'skipped',
-        message: '未进行图文核对：尚未同意发送当前范围的截图给视觉模型。勾选同意后重新检查即可。',
-      };
-    } else {
-      const visionConfig = this.deps.settings.getVisionRuntimeConfig();
-      if (!visionConfig) {
-        imageText = { status: 'skipped', message: '未进行图文核对：视觉模型配置不可用。' };
+      let imageText: AiReviewCoverageItem;
+      let imageFindings: AiReviewFinding[] = [];
+      const visionReason = this.deps.settings.visionUnavailableReason();
+      if (visionReason) {
+        imageText = { status: 'skipped', message: `未进行图文核对：${visionReason}` };
+      } else if (!input.allowScreenshots) {
+        imageText = {
+          status: 'skipped',
+          message: '未进行图文核对：尚未同意发送当前范围的截图给视觉模型。勾选同意后重新检查即可。',
+        };
       } else {
-        try {
-          const result = await this.checkImages(targetSteps, visionConfig, sendWindowTitle);
-          imageFindings = result.findings;
-          imageText = result.coverage;
-        } catch (error) {
-          const message = toAppError(error).message;
-          imageText = { status: 'failed', message: `图文核对未完成：${message}` };
+        const visionConfig = this.deps.settings.getVisionRuntimeConfig();
+        if (!visionConfig) {
+          imageText = { status: 'skipped', message: '未进行图文核对：视觉模型配置不可用。' };
+        } else {
+          try {
+            const result = await this.checkImages(targetSteps, visionConfig, sendWindowTitle);
+            imageFindings = result.findings;
+            imageText = result.coverage;
+          } catch (error) {
+            const message = toAppError(error).message;
+            imageText = { status: 'failed', message: `图文核对未完成：${message}` };
+          }
         }
       }
-    }
 
-    const coverage: AiReviewCoverage = {
-      fact: {
-        ...COVERAGE_DONE,
-        message: `${COVERAGE_DONE.message}${targetSteps.length} 个步骤的事实一致性（模型：${config.model}）。`,
-      },
-      completeness: {
-        ...COVERAGE_DONE,
-        message: `${COVERAGE_DONE.message}${targetSteps.length} 个步骤的描述完整性。`,
-      },
-      readability: {
-        ...COVERAGE_DONE,
-        message: `${COVERAGE_DONE.message}${targetSteps.length} 个步骤的表达与易读性。`,
-      },
-      imageText,
-    };
-    const findings = [...textFindings, ...imageFindings].sort((a, b) => {
-      if (!a.stepId && b.stepId) return 1;
-      if (a.stepId && !b.stepId) return -1;
-      const order = { high: 0, medium: 1, low: 2 } as const;
-      return order[a.severity] - order[b.severity];
-    });
-    return {
-      tutorialId: tutorial.id,
-      scope: input.scope,
-      stepId: input.stepId ?? null,
-      coveredStepIds: targetSteps.map((step) => step.id),
-      model: config.model,
-      visionModel:
-        imageText.status === 'checked' || imageText.status === 'partial'
-          ? this.deps.settings.getView().visionModel || null
-          : null,
-      coverage,
-      findings,
-      checkedAt: this.now(),
-    };
+      const coverage: AiReviewCoverage = {
+        fact: {
+          ...COVERAGE_DONE,
+          message: `${COVERAGE_DONE.message}${targetSteps.length} 个步骤的事实一致性（模型：${config.model}）。`,
+        },
+        completeness: {
+          ...COVERAGE_DONE,
+          message: `${COVERAGE_DONE.message}${targetSteps.length} 个步骤的描述完整性。`,
+        },
+        readability: {
+          ...COVERAGE_DONE,
+          message: `${COVERAGE_DONE.message}${targetSteps.length} 个步骤的表达与易读性。`,
+        },
+        imageText,
+      };
+      const findings = [...textFindings, ...imageFindings].sort((a, b) => {
+        if (!a.stepId && b.stepId) return 1;
+        if (a.stepId && !b.stepId) return -1;
+        const order = { high: 0, medium: 1, low: 2 } as const;
+        return order[a.severity] - order[b.severity];
+      });
+      const checkedAt = this.now();
+      if (runId && this.deps.runs) {
+        this.deps.runs.finish(runId, {
+          status: 'completed',
+          succeededSteps: targetSteps.length,
+          fallbackSteps: 0,
+          latencyMs: checkedAt - startedAt,
+          errorCode: null,
+          now: checkedAt,
+        });
+      }
+      return {
+        tutorialId: tutorial.id,
+        scope: input.scope,
+        stepId: input.stepId ?? null,
+        coveredStepIds: targetSteps.map((step) => step.id),
+        model: config.model,
+        visionModel:
+          imageText.status === 'checked' || imageText.status === 'partial'
+            ? this.deps.settings.getView().visionModel || null
+            : null,
+        coverage,
+        findings,
+        checkedAt,
+      };
+    } catch (error) {
+      const finishedAt = this.now();
+      if (runId && this.deps.runs) {
+        this.deps.runs.finish(runId, {
+          status: 'failed',
+          succeededSteps: 0,
+          fallbackSteps: 0,
+          latencyMs: finishedAt - startedAt,
+          errorCode: toAppError(error).code,
+          now: finishedAt,
+        });
+      }
+      throw error;
+    }
   }
 }

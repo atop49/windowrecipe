@@ -31,6 +31,8 @@ const ACTION_ICONS: Record<HotkeyAction, ReactNode> = {
 const AI_KIND_LABELS: Record<AiRunRecord['kind'], string> = {
   draft: '初稿',
   cover: '封面',
+  review: '帮检查',
+  organize: '整理建议',
 };
 
 const AI_STATUS_LABELS: Record<AiRunRecord['status'], string> = {
@@ -761,16 +763,42 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
                 </div>
                 <span
                   className={`ai-status-pill ${
-                    ai?.hasVisionKey && ai?.visionBaseUrl && ai?.visionModel ? 'on' : 'off'
+                    ai?.visionEnabled && ai?.hasVisionKey && ai?.visionBaseUrl && ai?.visionModel
+                      ? 'on'
+                      : 'off'
                   }`}
                 >
-                  {ai?.hasVisionKey && ai?.visionBaseUrl && ai?.visionModel
-                    ? '视觉模型已配置'
-                    : '视觉模型未配置'}
+                  {ai?.visionEnabled && ai?.hasVisionKey && ai?.visionBaseUrl && ai?.visionModel
+                    ? '视觉模型已启用'
+                    : ai?.hasVisionKey && ai?.visionBaseUrl && ai?.visionModel
+                      ? '已配置，未启用'
+                      : '视觉模型未配置'}
                 </span>
               </div>
               {ai ? (
                 <form className="ai-form" onSubmit={(event) => void saveVisionForm(event)}>
+                  <label className="ai-toggle">
+                    <input
+                      type="checkbox"
+                      checked={ai.visionEnabled}
+                      disabled={aiBusy !== null}
+                      onChange={(event) =>
+                        void patchAi(
+                          { visionEnabled: event.target.checked },
+                          event.target.checked
+                            ? '视觉模型已启用：AI 帮检查在每次勾选同意后，可发送当前范围的截图。'
+                            : '视觉模型已关闭：AI 帮检查只做文字检查，不会发送任何截图。',
+                        )
+                      }
+                    />
+                    <span>
+                      <strong>启用视觉模型（用于图文一致性检查）</strong>
+                      <small>
+                        默认关闭。开启后，“AI
+                        帮检查”仍需每次勾选同意，才会发送当前范围的截图；关闭时只做文字检查，并明确显示“未进行图文核对”。
+                      </small>
+                    </span>
+                  </label>
                   <div className="ai-two-col">
                     <label className="field">
                       <span>视觉模型 Base URL</span>

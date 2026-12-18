@@ -82,6 +82,7 @@ export function AiReviewDialog({
   );
   const visionConfigured = Boolean(
     aiSettings &&
+    aiSettings.visionEnabled &&
     aiSettings.visionBaseUrl.trim() &&
     aiSettings.visionModel.trim() &&
     aiSettings.hasVisionKey &&
@@ -246,7 +247,7 @@ export function AiReviewDialog({
                     </>
                   ) : (
                     <>
-                      尚未配置可用的视觉模型（需在「AI 助手」中单独设置支持图像输入的模型）。
+                      尚未启用或配置可用的视觉模型（需在「AI 助手」中开启视觉模型并配置支持图像输入的模型）。
                       本次只能检查文字，<strong>图文一致性会标记为“未检查”</strong>，AI 不会猜测截图内容。
                     </>
                   )}

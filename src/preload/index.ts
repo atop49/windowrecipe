@@ -3,6 +3,10 @@ import {
   IPC,
   type ActionErrorPayload,
   type AiJobProgress,
+  type AiOrganizeApplyInput,
+  type AiOrganizeApplyResult,
+  type AiOrganizeInput,
+  type AiOrganizeResult,
   type AiReviewInput,
   type AiReviewResult,
   type AiRunRecord,
@@ -16,6 +20,7 @@ import {
   type ExportProgress,
   type ExportStartInput,
   type HotkeysView,
+  type OverviewData,
   type PrecheckResult,
   type RecordingPreferences,
   type RecordingState,
@@ -136,6 +141,10 @@ const api: WindowRecipeApi = {
       ipcRenderer.invoke(IPC.aiTestVisionConnection) as Promise<Result<AiSettingsView>>,
     review: (input: AiReviewInput) =>
       ipcRenderer.invoke(IPC.aiReview, input) as Promise<Result<AiReviewResult>>,
+    organize: (input: AiOrganizeInput) =>
+      ipcRenderer.invoke(IPC.aiOrganize, input) as Promise<Result<AiOrganizeResult>>,
+    applyOrganize: (input: AiOrganizeApplyInput) =>
+      ipcRenderer.invoke(IPC.aiOrganizeApply, input) as Promise<Result<AiOrganizeApplyResult>>,
     generateDraft: (tutorialId: string) =>
       ipcRenderer.invoke(IPC.aiGenerateDraft, tutorialId) as Promise<Result<AiJobProgress>>,
     cancel: (tutorialId: string) =>
@@ -147,6 +156,9 @@ const api: WindowRecipeApi = {
         Result<AiRunRecord[]>
       >,
     onProgress: (callback) => subscribe<AiJobProgress>(IPC.aiProgressEvent, callback),
+  },
+  overview: {
+    get: () => ipcRenderer.invoke(IPC.overviewGet) as Promise<Result<OverviewData>>,
   },
   export: {
     precheck: (tutorialId: string, format: ExportFormat) =>
