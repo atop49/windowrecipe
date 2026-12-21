@@ -2,6 +2,8 @@
 
 客户端不保存 DeepSeek API Key。应用只内置一个中转地址和随机访问口令；API Key 只存在于 ECS 的 `/etc/windowrecipe-relay.env`（chmod 600），由 systemd 注入进程环境，不会写入仓库、日志或界面。
 
+> 部署状态（2026-12-21）：中转已上线并配置真实 DeepSeek Key；`/healthz` 返回 `configured: true`；无口令 401、携带正确口令的文本与图片请求均通过；安装版应用真实联调 25/25 断言通过（设置页握手、真实快速草稿、深度成稿纯文本、开启截图理解后的视觉成稿）。
+
 ```
 WindowRecipe (Electron) ──HTTPS──▶ Nginx (Caddy 亦可) ──HTTP 127.0.0.1──▶ relay.py ──HTTPS──▶ api.deepseek.com
         (access token)                    47.86.230.101.sslip.io           Python 3 标准库      deepseek-flash
@@ -66,7 +68,7 @@ UPSTREAM_TIMEOUT_SECONDS=90
    sudo journalctl -u windowrecipe-relay -n 20 --no-pager
    ```
 
-   期望 `healthz` 返回 `{"ok": true, "service": "windowrecipe-relay", "version": "1.0.0", "model": "deepseek-flash", "configured": true, ...}`；在真实 `DEEPSEEK_API_KEY` 配置之前 `configured` 为 `false`，聊天接口返回 503。
+   期望 `healthz` 返回 `{"ok": true, "service": "windowrecipe-relay", "version": "1.0.0", "model": "deepseek-flash", "configured": true, ...}`；尚未写入 `DEEPSEEK_API_KEY` 时 `configured` 为 `false`，聊天接口返回 503 `relay_not_configured`。
 
 ## API 行为
 
@@ -106,6 +108,6 @@ python3 -m unittest discover -s tests/relay -v
 
 - 访问口令内置在桌面客户端中，只能阻止匿名滥用，不能防止有能力的用户提取；因此服务端仍须保留限额、模型固定与图片大小限制。
 - 日志只包含状态、耗时、字节数、图片数；不记录请求内容、响应内容、Key 或口令。
-- 上线真实 Key 后，先做一次**纯文本最小请求**，再做一次**带 `data:image/png;base64` 截图的最小请求**，确认 `deepseek-flash` 在真实账号下接受这两种格式；如果不支持 `response_format`，在 `relay.py` 白名单中去掉该字段并调整提示词，而不是猜。
+- 上线真实 Key 后，先做一次**纯文本最小请求**，再做一次**带 `data:image/png;base64` 截图的最小请求**，确认模型在真实账号下接受这两种格式。2026-12-21 实测（`deepseek-flash`）：纯文本（含 `response_format: json_object`）与带图请求均可返回；**带图片的请求不兼容 `response_format: json_object`**（上游 400），因此客户端把“截图观察”改为普通文本请求（`json:false`、`maxTokens:1200`、`temperature:0.1`、`timeoutMs:35000`），随后再用 JSON 模式综合成稿。握手/视觉连接测试需给足 `maxTokens`（客户端已设为 1024），过低会被推理内容截断。
 - 证书续期由 `certbot.timer` 自动完成；修改 Nginx 配置后执行 `nginx -t && systemctl reload nginx`。
 - ECS 安全组只保留 22（SSH，仅密钥）、80（ACME/跳转）、443（HTTPS）和 ICMP；`sshd` 已设置为仅允许密钥登录 root。SSH 来源暂为 `0.0.0.0/0`（当前网络出口 IP 会变化），请留意。

@@ -106,6 +106,9 @@ describe('内置 AI 设置（客户端不保存厂商 Key）', () => {
     expect(view.lastTest?.ok).toBe(true);
     expect(view.lastTest?.message).toContain('deepseek-flash');
     expect(complete).toHaveBeenCalledTimes(1);
+    // 握手也要给带推理过程的模型留足 token，避免 JSON 被截断而误报失败。
+    const options = (complete.mock.calls[0] as unknown as [unknown, unknown, { maxTokens?: number }])[2];
+    expect(options.maxTokens).toBeGreaterThanOrEqual(512);
   });
 
   it('测试连接收到非约定响应时只记录失败，不抛出异常', async () => {

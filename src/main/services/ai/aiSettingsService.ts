@@ -216,7 +216,8 @@ export class AiSettingsService {
           { role: 'system', content: 'You are a connectivity check. Reply with JSON only.' },
           { role: 'user', content: CONNECTION_TEST_PROMPT },
         ],
-        { timeoutMs: 10_000, maxRetries: 0, maxTokens: 30, temperature: 0 },
+        // 内置模型可能先输出推理内容再给出 JSON；预算过小会把 {"ok":true} 截断。
+        { timeoutMs: 15_000, maxRetries: 0, maxTokens: 1024, temperature: 0 },
       );
       let ok = false;
       try {
@@ -278,7 +279,7 @@ export class AiSettingsService {
             ],
           },
         ],
-        { timeoutMs: 30_000, maxRetries: 0, maxTokens: 30, temperature: 0 },
+        { timeoutMs: 30_000, maxRetries: 0, maxTokens: 1024, temperature: 0 },
       );
       let ok = false;
       try {

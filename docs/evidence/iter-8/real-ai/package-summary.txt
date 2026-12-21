@@ -1,0 +1,16 @@
+WindowRecipe iteration 8 - final build & real DeepSeek validation (2026-12-21)
+Installer: release/WindowRecipe-1.0.0-x64-setup.exe
+Size: 128,853,108 bytes
+Built: 2026-12-21 17:04:23
+SHA-256: 331ADAEE360EB13353BDF9D268CF4A3A08CFFB8DAAC3714A5ED99E90FC3F16BB
+Main exe SHA-256: F5A9B72CB8432699CDC5A21B99FFD259109657C9B670F43E910A2BCB453F19FA
+UiaHelper.exe SHA-256: 3391424FB8FFA0213F1A2354B91B7FB3C59A4316A82E2AEBAF1658674D8115FC
+Installed via /S to %LOCALAPPDATA%\Programs\WindowRecipe; installed exe and UiaHelper hashes matched the packaged files.
+Unit tests: 13 files / 136 tests passed. npm run verify passed.
+Real DeepSeek check (installed app, built-in relay https://47.86.230.101.sslip.io/v1, model deepseek-flash): 25/25 assertions passed.
+- handshake: 562 ms
+- quick draft: 3025 ms, 2 steps updated, source ai
+- deep draft (text): 2532 ms, 2 step suggestions, no screenshot sent
+- deep draft (vision, current step, consented): 6968 ms, 1 screenshot sent (synthetic test image), 1 suggestion
+- ai_runs records: quickRuns 2 (cover/draft), deepRuns 3, visionRuns 2
+Note: real desktop screenshots captured during exploratory tests are intentionally NOT archived. Only real-00 (settings) and real-04 (vision result, using a synthetic screenshot) are kept.

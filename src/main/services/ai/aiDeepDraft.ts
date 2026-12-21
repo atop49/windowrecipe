@@ -30,7 +30,8 @@ export const DEEP_DRAFT_SYSTEM_PROMPT = [
 ].join('\n');
 export const IMAGE_OBSERVATION_SYSTEM_PROMPT = [
   '你是桌面截图观察员。请客观描述这张教程截图里实际可见的界面（窗口、界面区域、按钮/文字/结果），以及当前高亮、标注或马赛克覆盖的区域。',
-  '只写确实看得清的内容；看不清或被马赛克遮挡的内容写“被遮挡/看不清”，不要猜测。不要评价截图好坏，不要扩写教程。请用不超过 100 字的中文，以一段话返回。',
+  '只写确实看得清的内容；看不清或被马赛克遮挡的内容写“被遮挡/看不清”，不要猜测。不要评价截图好坏，不要扩写教程。',
+  '请直接用一两句简洁的中文描述画面（约 100 字以内），只返回最终描述本身，不要输出分析过程。',
 ].join('\n');
 
 const suggestionSchema = z.object({
@@ -139,7 +140,10 @@ export class AiDeepDraftService {
             ],
           },
         ],
-        { timeoutMs: 35_000, maxRetries: 0, maxTokens: 300, temperature: 0.1 },
+        // 观察结果是自然语言描述，不需要 JSON；若携带 response_format=json_object，
+        // 部分 OpenAI 兼容服务会因提示词未要求 JSON 而返回 400。
+        // 观察请求不启用 JSON 模式；同时给推理型模型留足输出预算，避免推理占满 max_tokens 导致 content 为空。
+        { timeoutMs: 35_000, maxRetries: 0, maxTokens: 1200, temperature: 0.1, json: false },
       );
       return text.trim().slice(0, 300) || null;
     } catch {

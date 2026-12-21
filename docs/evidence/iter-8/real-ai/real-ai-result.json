@@ -1,0 +1,127 @@
+{
+  "settingsInitial": {
+    "ready": true,
+    "enabled": true,
+    "serviceName": "WindowRecipe 内置 AI",
+    "model": "deepseek-flash",
+    "visionModel": "deepseek-flash",
+    "baseUrl": "https://47.86.230.101.sslip.io/v1",
+    "visionEnabled": false,
+    "reason": null
+  },
+  "testConnectionMs": 562,
+  "lastTest": {
+    "ok": true,
+    "message": "内置 AI 服务连接成功（559 ms），模型 deepseek-flash。",
+    "at": 1797843894223
+  },
+  "quickDraft": {
+    "ms": 3025,
+    "status": "completed",
+    "fields": {
+      "tutorialId": "tut_74p297mavv0c",
+      "jobId": "run_r26nzv0zrb6x",
+      "phase": "draft",
+      "status": "completed",
+      "total": 2,
+      "done": 2,
+      "succeeded": 2,
+      "fallback": 0,
+      "message": "AI 初稿已更新 2 步，请逐条核对。",
+      "updatedAt": 1797843901672
+    }
+  },
+  "quickDraftChangedSteps": [
+    "stp_pz50c4phq5dc",
+    "stp_9mj0jdzg06kh"
+  ],
+  "quickRuns": [
+    {
+      "kind": "cover",
+      "status": "completed",
+      "model": "deepseek-flash",
+      "succeeded": 0,
+      "fallback": 0,
+      "latencyMs": 767
+    },
+    {
+      "kind": "draft",
+      "status": "completed",
+      "model": "deepseek-flash",
+      "succeeded": 2,
+      "fallback": 0,
+      "latencyMs": 1320
+    }
+  ],
+  "deepText": {
+    "ms": 2532,
+    "excerpt": "结合整篇教程上下文、每步操作摘要与现有文字，生成更完整的教程初稿；开启截图理解并明确同意后，还会观察每步第一张结果截图（已包含标注与马赛克，不含操作前帧）。 整篇教程（2 步） 仅当前步骤（第 1 步） 允许本次生成借助 AI 理解截图（可选） 尚未开启「允许 AI 理解截图」，本次只能基于文字生成。可在「AI 助手」中开启。 已生成 2 条步骤建议 · 文本模型 deepseek-flash · 未发送截图 · 17:05 未同意发送截图，本次仅依据文字与操作摘要生成。 教程标题与简介 应用标题与简介 标题 录制教程：用内置 AI 助手生成讲稿 → 用内置 AI 助手生成录制讲稿 简介 本教程演示如何在录制教程时借助内置 AI 助手完成稿件撰写：先打开内置 AI 助手，再启用真实 AI 成稿功能，即可由 AI 生成讲稿内容。 → 本教程适用于录制教程前准备讲稿的场景：先在软件中打开内置 AI 助手，再启用真实 AI 成稿功能，即可由 AI 生成讲稿内容。 第 1 步 定位步骤 标题 打开内置 AI 助手 → 打开内置 AI 助手 正文 在软件中手动执行操作，打开内置 AI 助手。 → 在软件界面中手动执行打开操作，调出内置 AI 助手，确认助手界面显示后继续。 确认应用此步 第 2 步 定位步骤 标题 启用真实 AI 成稿 → 启用真实 AI 成稿 正文 在软件中手动启用真实 AI 成稿功能。 → 在内置 AI 助手中手动启用“真实 AI 成稿”功能，启用后即可由 AI 生成讲稿内容。 确认应用此步"
+  },
+  "deepRuns": [
+    {
+      "kind": "deep_draft",
+      "status": "completed",
+      "model": "deepseek-flash",
+      "latencyMs": 2277
+    },
+    {
+      "kind": "cover",
+      "status": "completed",
+      "model": "deepseek-flash",
+      "latencyMs": 767
+    },
+    {
+      "kind": "draft",
+      "status": "completed",
+      "model": "deepseek-flash",
+      "latencyMs": 1320
+    }
+  ],
+  "deepVision": {
+    "ms": 6968,
+    "excerpt": "结合整篇教程上下文、每步操作摘要与现有文字，生成更完整的教程初稿；开启截图理解并明确同意后，还会观察每步第一张结果截图（已包含标注与马赛克，不含操作前帧）。 整篇教程（2 步） 仅当前步骤（第 1 步） 允许本次生成借助 AI 理解截图（可选） 每步最多发送第一张结果截图；不勾选则仅依据文字生成。 已生成 1 条步骤建议 · 文本模型 deepseek-flash · 视觉模型 deepseek-flash · 已发送 1 张截图 · 17:05 教程标题与简介 应用标题与简介 标题 录制教程：用内置 AI 助手生成讲稿 → 录制教程时用内置 AI 助手生成讲稿 简介 本教程演示如何在录制教程时借助内置 AI 助手完成稿件撰写：先打开内置 AI 助手，再启用真实 AI 成稿功能，即可由 AI 生成讲稿内容。 → 本教程面向录制教程时需要撰写稿件的用户：先在软件中手动打开内置 AI 助手，再启用真实 AI 成稿功能，由 AI 生成讲稿内容，让录制时可直接照着讲稿讲解。 第 1 步 定位步骤 标题 打开内置 AI 助手 → 打开内置 AI 助手 正文 在软件中手动执行操作，打开内置 AI 助手。 → 在软件界面中手动执行打开内置 AI 助手的操作。操作后应确认 AI 助手已经打开并就绪，再继续下一步。 提示 本步骤为手动操作，请在软件主界面中完成。 确认应用此步"
+  },
+  "visionRuns": [
+    {
+      "kind": "deep_draft",
+      "status": "completed",
+      "model": "deepseek-flash",
+      "latencyMs": 6711
+    },
+    {
+      "kind": "deep_draft",
+      "status": "completed",
+      "model": "deepseek-flash",
+      "latencyMs": 2277
+    }
+  ],
+  "checks": [
+    "内置 AI 服务已就绪（ready=true）",
+    "内置中转地址已注入客户端",
+    "客户端持有内置应用凭证（非厂商 Key）",
+    "AI 设置保存成功",
+    "真实 DeepSeek 握手成功",
+    "设置页不再要求用户填写接口/Key",
+    "开始录制（主窗口隐藏、HUD 显示）",
+    "录制中手动补两步（纯文本模板草稿）",
+    "停止录制并生成新教程",
+    "新教程包含两步模板草稿",
+    "真实快速草稿任务已结束",
+    "真实快速草稿成功写回了至少一个符合条件的步骤",
+    "真实快速草稿写回的步骤来源标记为 AI 初稿",
+    "真实快速草稿已写入 ai_runs 运行记录",
+    "深度成稿默认不发送截图",
+    "真实深度成稿返回可应用的步骤建议",
+    "未勾选截图授权时仅依据文字生成",
+    "仅生成深度建议时教程内容未被修改",
+    "真实深度成稿已写入 ai_runs（deep_draft/completed/deepseek-flash）",
+    "允许 AI 理解截图开关已打开",
+    "内置视觉模型就绪，可勾选本次截图授权",
+    "真实视觉成稿已发送 1 张截图并返回步骤建议",
+    "仅生成视觉建议时教程内容未被修改（人工确认后才应用）",
+    "真实视觉深度成稿成功记录运行",
+    "全程无页面错误"
+  ],
+  "errors": [],
+  "finishedAt": "2026-12-21T09:05:16.109Z"
+}

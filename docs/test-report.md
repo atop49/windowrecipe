@@ -480,6 +480,8 @@ npm run package
 
 ## 17. 迭代八验证记录（内置 AI 服务、中转部署、AI Hub 与界面简化，2026-12-21）
 
+> 说明：§17 记录 16:29 构建阶段的验证结果。当天 17:00 完成真实 DeepSeek 联调后，修复了截图观察请求格式与握手 token 预算两处问题并重新打包；最终构建的测试数量、安装包哈希与真实模型结果以 **§18** 为准。
+
 ### 17.1 本轮变更
 
 - **内置 AI 配置（客户端不再要求用户配置 AI）**：新增 `src/shared/builtinAi.ts`、`electron.vite.config.ts` 构建期从 `.secrets/relay.json` 注入 `__WR_BUILTIN_AI__`（baseUrl/appToken/model/visionModel）。`aiSettingsService.ts` 重写为仅保存偏好（启用 AI、自动初稿、发送窗口标题、允许 AI 理解截图），不再保存或读取用户 API Key；旧用户密钥字段不再使用。`AiSettingsView` 增 `ready/serviceName/reason` 并保留旧派生字段兼容；IPC patch schema 严格限定四个布尔开关。
@@ -530,3 +532,42 @@ npm run package
 - `docs/evidence/iter-8/ui/`：内置 AI 设置页、AI 成稿 Hub、深度成稿结果、编辑器简化布局等截图。
 - `docs/evidence/iter-8/deployment/`：中转健康检查、未授权 401、未配置上游 503 的输出；`deploy/relay/README.md` 为部署与运维说明。
 - 实现记录：`docs/iterations/iter-8-builtin-ai-relay-simplified-ui.md`；安全口径：`docs/security-privacy.md`（security-v2）与应用内“安全与隐私”页。
+
+## 18. 真实 DeepSeek 联调、缺陷修复与最终构建（2026-12-21 傍晚）
+
+### 18.1 真实模型验证（安装版应用）
+
+- 服务端：将用户提供的 DeepSeek API Key 仅写入 ECS 的 `/etc/windowrecipe-relay.env` 并重启 `windowrecipe-relay`；线上 `GET https://47.86.230.101.sslip.io/healthz` 返回 `"configured": true`，固定模型 `deepseek-flash`（该账号可见模型含 `deepseek-flash`，不支持视觉专用 `deepseek-vl`；视觉请求由同一 `deepseek-flash` 处理）。Key 未写入客户端、仓库、日志或本证据目录。
+- 验证对象：通过 `/S` 覆盖安装后的 `%LOCALAPPDATA%\Programs\WindowRecipe\WindowRecipe.exe`（不设置任何 AI 环境变量覆盖，使用构建期注入的中转配置）。
+- 方法：本地脚本（`_work/real-ai-check.mjs`，临时工具不提交）经应用远程调试接口驱动真实安装版：先验证内置服务就绪与轻量握手；再通过录制 API 创建含 2 个纯文本手动步骤的新教程；执行“快速草稿”“深度成稿（整篇、未授权截图）”“深度成稿（仅当前步骤、开启截图理解并勾选本次授权）”。视觉测试在发送前把第 1 步图片文件替换为**合成示例画面**（2560×1600，不含真实桌面），发完再恢复原图。
+- 结果：**25/25 断言通过**，详见 `docs/evidence/iter-8/real-ai/real-ai-result.json` 与 `real-ai-check.log`：
+
+| 检查 | 实测结果 |
+| --- | --- |
+| 内置配置视图 | `ready=true`，`serviceName=WindowRecipe 内置 AI`，`baseUrl=https://47.86.230.101.sslip.io/v1`，`model=deepseek-flash`，`visionEnabled=false` |
+| 轻量握手（测试内置服务） | 562 ms，`ok=true` |
+| 真实快速草稿 | 3025 ms；任务 `completed`，2 步写回且来源为 `AI 初稿`；`ai_runs` 记录 `cover`/`draft` 完成，`succeeded=2` |
+| 真实深度成稿（整篇、纯文本） | 2532 ms；返回 2 条标题/正文/提示建议；未发送截图；未应用前教程未被修改；写入 `deep_draft/completed` 运行记录 |
+| 真实深度成稿（当前步骤 + 视觉） | 6968 ms；界面显示“视觉模型 deepseek-flash · 已发送 1 张截图”；返回 1 条建议；模型在建议中如实指出“截图显示的是 PowerShell 窗口，未展示助手界面”（合成画面本身为 PowerShell 示例图，说明截图确实被模型看到）；应用前教程未被修改；写入 `deep_draft/completed` 运行记录 |
+| 全程页面错误 | 0 |
+
+### 18.2 真实联调发现的问题与修复
+
+1. **截图观察被上游拒绝**：`aiDeepDraft` 的 `observeImage` 与文本调用共用 `json:true`，请求带 `response_format={"type":"json_object"}`；对 `deepseek-flash` 带图片时上游返回错误（中转日志 `relay_upstream_bad_request`），界面表现为“第 1 步截图未能观察”且 `imagesSent=0`。修复：观察调用改为 `json:false`、`maxTokens:1200`、`temperature:0.1`、`timeoutMs:35000` 的普通文本请求，提示词要求先观察再给建议；新增 `tests/unit/aiDeepDraft.test.ts`（2 项）覆盖“带图观察不带 response_format、文本综合仍用 JSON”等契约。
+2. **握手 token 预算过小**：`testConnection()` 与 `testVisionConnection()` 使用 `maxTokens:30`，带推理过程的 `deepseek-flash` 有时把最终 `{"ok":true}` 截断，导致连接测试偶发报“返回内容不符合预期”。修复：两个测试提高到 `maxTokens:1024`，文本握手超时由 10 s 提至 15 s；`aiSettingsService.test.ts` 增加断言确保握手 `maxTokens≥512`。
+3. **设置页残留旧文案**：AI 助手页顶部仍写“Key 由主进程加密保存，界面不回显明文”。已改为“模型凭证只保存在服务端，客户端不持有厂商 Key”。
+
+### 18.3 最终验证与产物
+
+- `npm run verify`：typecheck、ESLint、Prettier、**13 个测试文件 / 136 项单测**、生产构建、UIA 编译全部通过。
+- 最终安装包：`release/WindowRecipe-1.0.0-x64-setup.exe`，**128,853,108 字节**，2026-12-21 17:04:23，SHA-256 `331ADAEE360EB13353BDF9D268CF4A3A08CFFB8DAAC3714A5ED99E90FC3F16BB`。
+- 最终 exe / UiaHelper：`release/win-unpacked/WindowRecipe.exe` 与静默 `/S` 覆盖安装后的主程序 SHA-256 均为 `F5A9B72CB8432699CDC5A21B99FFD259109657C9B670F43E910A2BCB453F19FA`；`UiaHelper.exe` 均为 `3391424FB8FFA0213F1A2354B91B7FB3C59A4316A82E2AEBAF1658674D8115FC`。
+- 版本号 1.0.0.0；安装退出码 0；证据：`docs/evidence/iter-8/real-ai/`（`package-summary.txt`、`final-verify.log`、`final-package.log`、`real-ai-result.json`、`real-ai-check.log`、设置页截图 `real-00-ai-settings.png`、视觉成稿结果截图 `real-04-deep-vision.png`）。
+- 测试范围说明：七套开发版/安装版 E2E（42/45/35/25/34/28/31）在 2026-12-21 16:29 构建上通过；之后仅修改深度成稿观察请求、握手 token 预算、设置页文案与对应单测，未再全套重跑七套 E2E；最终构建重跑了 `npm run verify`（136 单测）与安装版真实 DeepSeek 联调（25/25）。真实联调使用本地临时脚本与隔离数据目录，未改写用户默认数据目录。
+
+### 18.4 已知边界与安全提醒
+
+1. **真实模型覆盖范围有限**：真实联调覆盖 1 个账号、固定模型 `deepseek-flash`、文本与单张截图场景；未做真实供应商限流、高并发、长教程与大量图片压力测试，长文质量需作者人工抽检。
+2. **凭据轮换**：用户曾在对话中发送临时 DeepSeek API Key，建议尽快在 DeepSeek 控制台轮换；轮换后仅需更新服务器 `/etc/windowrecipe-relay.env` 的 `DEEPSEEK_API_KEY` 并重启 `windowrecipe-relay`，客户端无需重新打包。
+3. **调试截图清理**：前期定位视觉问题时曾通过中转发送过包含真实桌面的测试截图（未入库、未写入证据目录）；临时数据目录、调试脚本与含桌面的临时截图已清理。归档的只有设置页与使用合成截图的视觉结果界面；证据 JSON/日志中不含厂商 Key 或中转口令。
+4. 其余边界沿用 §17.5（客户端共享 appToken、SSH 22 对公网开放、免费 sslip.io 域名与 ECS 按量计费/300 元额度约 1796 小时、安装包未签名、人工视频/口述彩排/最终作品文档未完成）。

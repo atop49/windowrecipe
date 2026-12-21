@@ -2,11 +2,11 @@
 
 > 桌面操作捕获与 AI 图文教程制作工具 —— 把一次真实桌面操作，变成一份别人照着就能完成的图文教程。
 
-**当前版本：1.0.0（迭代八，2026-12-21）**。迭代一至八均已完成实现并通过自动化验证；公开发仓库：<https://github.com/atop49/windowrecipe>（`main` 分支，标签 `iter-1-recording`、`iter-2-editor-ai`、`iter-3-qa-release`、`iter-4-recording-ui`、`iter-5-ai-review`、`iter-6-ai-organize-overview-security`、`iter-7-export-multi-image-ai-deep-draft`、`iter-8-builtin-ai-hub`）。
+**当前版本：1.0.0（迭代八，2026-12-21）**。迭代一至八均已完成实现并通过自动化验证（含真实 DeepSeek 文本/视觉联调）；公开发仓库：<https://github.com/atop49/windowrecipe>（`main` 分支，标签 `iter-1-recording`、`iter-2-editor-ai`、`iter-3-qa-release`、`iter-4-recording-ui`、`iter-5-ai-review`、`iter-6-ai-organize-overview-security`、`iter-7-export-multi-image-ai-deep-draft`、`iter-8-builtin-ai-hub`、`iter-8-real-ai`）。
 
 ## 迭代八（当前版本）：内置 AI 服务与界面整合
 
-- **开箱即用，无需用户配置 AI**：客户端不再要求填写 Base URL、模型名或 API Key，也不再提供“文本模型/视觉模型”的独立配置。应用只向 **WindowRecipe 内置 AI 中转**发送请求；模型厂厂商 Key（DeepSeek）只保存在服务器，客户端仅内置中转地址与应用口令。
+- **开箱即用，无需用户配置 AI**：客户端不再要求填写 Base URL、模型名或 API Key，也不再提供“文本模型/视觉模型”的独立配置。应用只向 **WindowRecipe 内置 AI 中转**发送请求；模型厂商 Key（DeepSeek）只保存在服务器，客户端仅内置中转地址与应用口令。
 - **中转服务**：`deploy/relay/` 提供零第三方依赖的 Python 标准库服务，部署在阿里云香港 ECS，经 Nginx + Let's Encrypt 暴露为 `https://47.86.230.101.sslip.io`。请求字段/图片/响应有白名单和大小限制，日志脱敏，不记录 Key、正文与图片。
 - **AI 功能归并**：编辑器顶部只保留两个 AI 入口——
   - **AI 成稿**：选择“深度成稿”（先给出标题、简介与各步更完整的建议文案，支持可选的截图理解，逐条确认后应用并归档旧版）或“快速草稿”（后台批量改写仍为草稿、未人工编辑的纯文本文案；不发送截图）。
@@ -15,7 +15,7 @@
 - **AI 助手设置页**：仅保留内置服务状态、四个开关（启用 AI 助手、录制结束后自动生成 AI 初稿、允许 AI 理解截图、向 AI 发送窗口标题）、测试内置服务与最近 AI 运行记录。
 - **隐私不变**：截图默认不上传；只有开启“允许 AI 理解截图”且每次在 AI 成稿/检查弹窗中单独勾选同意时，才会发送该范围的烘焙截图（已烘焙标注与马赛克）。AI 不修改人工编辑内容；失败/超时/未配置时保留本地模板，流程不阻塞。
 
-> 服务器当前已部署并验证 `/healthz`、鉴权与错误降级；**真实 DeepSeek API Key 尚未配置**，因此 `/healthz` 返回 `configured: false`，AI 请求会得到 `relay_not_configured`（503）并回退为本地模板。自动化 AI 测试使用本地 mock 服务验证完整流程；真实模型效果待填入 Key 后联调。
+> 服务器已部署，`/healthz` 返回 `"configured": true`；真实 DeepSeek API Key 仅保存在服务器 `/etc/windowrecipe-relay.env`，不在客户端、仓库、日志或界面中。2026-12-21 已在安装版应用上完成真实 DeepSeek 联调（**25/25 项断言通过**）：握手、真实快速草稿、真实深度成稿（纯文本）、开启截图理解后的真实视觉深度成稿（发送 1 张测试截图并得到建议）均通过，结果见 [证据](docs/evidence/iter-8/real-ai/package-summary.txt)。自动化 E2E 仍使用本地 mock 服务作为稳定回归；未配置/超时/失败时继续回退本地模板。
 
 ## 核心能力
 
@@ -57,7 +57,7 @@ npm run dev              # 开发模式
 | `npm run build`                                               | 主进程 / preload / 渲染层生产构建                                     |
 | `npm run build:uia`                                           | 编译 `resources/UiaHelper.cs` 为 `resources/UiaHelper.exe`            |
 | `npm run typecheck` / `npm run lint` / `npm run format:check` | 类型检查 / ESLint / Prettier 检查                                     |
-| `npm test`                                                    | Vitest 单元测试（**12 个文件 / 134 项**）                             |
+| `npm test`                                                    | Vitest 单元测试（**13 个文件 / 136 项**）                             |
 | `npm run verify`                                              | typecheck + lint + 单测 + 构建 + UIA 编译                             |
 | `npm run test:e2e`                                            | 主流程 E2E（42 项）                                                   |
 | `npm run test:e2e:ai`                                         | AI 初稿 / 重新生成 / 失败回退 E2E（25 项）                            |
@@ -73,15 +73,16 @@ E2E 支持 `WR_E2E_EXE` 指向打包版/安装版可执行文件、`WR_E2E_OUT` 
 
 ## 迭代八验证结果（2026-12-21）
 
-- `npm run verify` 通过：typecheck、ESLint、Prettier、**12 个测试文件 134 项单测**、生产构建、UIA 编译。
+- `npm run verify` 通过：typecheck、ESLint、Prettier、**13 个测试文件 136 项单测**、生产构建、UIA 编译。
 - 开发版 E2E 七套通过：主流程 42、导出 45、录制增强 35、AI 初稿 25、AI 帮检查 34、AI 整理/概览/安全 28、AI 深度成稿+多图 31。
-- 安装包静默覆盖安装通过；**安装版复跑七套 E2E 全部通过**（42 / 45 / 35 / 25 / 34 / 28 / 31）。
-- **安装包**：`release/WindowRecipe-1.0.0-x64-setup.exe`，128,853,187 字节，2026-12-21 16:29:27，SHA-256 `D88161DFB92ED8142868D6B36F8B4945B245B351CCD666693BE83C7A49B3FE2B`。
-- **安装版 exe**：SHA-256 `34B2C8018763FFF468698C37250E08CAAF064B06371AC3AF602B2B65C3AA90A9`；`UiaHelper.exe` SHA-256 `AE9F9C27E92AD77BABCB68EC3DF48BB3EE7F84DC1CAEB2D5FCF23CC56A4759F9`（安装版与 `release/win-unpacked` 一致）。
-- 内置配置检查：`app.asar` 主进程含中转地址与口令，渲染层 bundle 未发现 appToken；在线 `GET https://47.86.230.101.sslip.io/healthz` 正常，故意不带认证返回 401，带错误/正确口令在未配置厂商 Key 时返回 `relay_not_configured`（503）。
-- 真实 DeepSeek 文本/视觉联调尚未执行（待用户提供 Key 后写入服务器 `/etc/windowrecipe-relay.env` 的 `DEEPSEEK_API_KEY` 并重启 `windowrecipe-relay`）。
+- 安装版复跑七套 E2E 全部通过（42 / 45 / 35 / 25 / 34 / 28 / 31；于 2026-12-21 16:29 构建完成）。
+- **真实 DeepSeek 联调（安装版，25/25 断言通过）**：先修复了真实模型暴露的两个问题——深度成稿的“截图观察”请求不兼容 `response_format=json_object`（改为普通文本并给足输出 token）、设置页握手 `maxTokens=30` 会把带推理内容的响应截断（握手与视觉测试提高到 1024）；同时更新了 AI 助手页过时的“Key 缓存在主进程”文案。最终构建通过 136 项单测与真实联调，见下。
+- **最终安装包**：`release/WindowRecipe-1.0.0-x64-setup.exe`，**128,853,108 字节**，2026-12-21 17:04:23，SHA-256 `331ADAEE360EB13353BDF9D268CF4A3A08CFFB8DAAC3714A5ED99E90FC3F16BB`。
+- **安装版 exe**：SHA-256 `F5A9B72CB8432699CDC5A21B99FFD259109657C9B670F43E910A2BCB453F19FA`；`UiaHelper.exe` SHA-256 `3391424FB8FFA0213F1A2354B91B7FB3C59A4316A82E2AEBAF1658674D8115FC`（安装版与 `release/win-unpacked` 一致）。
+- 内置配置检查：`app.asar` 主进程含中转地址与口令，渲染层 bundle 未发现 appToken；在线 `GET https://47.86.230.101.sslip.io/healthz` 返回 `configured: true`，不带认证返回 401，带正确口令可调用固定模型 `deepseek-flash`。
+- **真实联调结果**：握手 562 ms；真实快速草稿 3025 ms（2 步写回，来源 AI 初稿）；真实深度成稿纯文本 2532 ms（2 条建议，未发送截图）；真实视觉深度成稿 6968 ms（仅当前步骤、显式勾选授权，发送 1 张**合成测试截图**，返回 1 条建议）；AI 运行记录 `quickRuns` 2 条、`deepRuns` 3 条、`visionRuns` 2 条。证据：`docs/evidence/iter-8/real-ai/`（含结果 JSON、日志、设置页与视觉成稿截图；真实桌面截图不归档）。
 
-证据与报告：[测试报告 §17](docs/test-report.md)、[迭代八记录](docs/iterations/iter-8-builtin-ai-relay-simplified-ui.md)、[迭代七记录](docs/iterations/iter-7-export-multi-image-ai-deep-draft.md)、[安全与隐私说明](docs/security-privacy.md)、`docs/evidence/iter-8/`。
+证据与报告：[测试报告 §17–§18](docs/test-report.md)、[迭代八记录](docs/iterations/iter-8-builtin-ai-relay-simplified-ui.md)、[迭代七记录](docs/iterations/iter-7-export-multi-image-ai-deep-draft.md)、[安全与隐私说明](docs/security-privacy.md)、`docs/evidence/iter-8/`。
 
 ## 内置 AI 中转部署
 
@@ -95,7 +96,7 @@ E2E 支持 `WR_E2E_EXE` 指向打包版/安装版可执行文件、`WR_E2E_OUT` 
 
 - 服务端 systemd 单元 `windowrecipe-relay.service`（DynamicUser、仅监听回环、文件系统加固）；Nginx 终止 TLS 并限制请求体 48 MB；Certbot 自动续期。
 - 测试：`python -m unittest discover -s tests\relay -v`（12 项，进程内假上游，覆盖鉴权、白名单、图片、限流、并发、错误映射与不泄密）。
-- 填入真实 `DEEPSEEK_API_KEY` 并重启 relay 后，`/healthz` 应显示 `"configured": true`；客户端无需重新打包即可使用真实模型。
+- 线上已配置真实 `DEEPSEEK_API_KEY` 并重启 relay，`/healthz` 返回 `"configured": true`；安装版实测真实文本/视觉请求通过。Key 仅在服务器 env，不出现在仓库、证据、日志或客户端。
 
 ## 数据与隐私（摘要）
 
@@ -122,7 +123,7 @@ windowrecipe/
 ├─ resources/               UiaHelper（C# 源码与 exe）、图标、示例数据
 ├─ deploy/relay/            中转服务 relay.py、systemd、Nginx 模板、安装脚本与 README
 ├─ tests/
-│  ├─ unit/                 Vitest（134 项）
+│  ├─ unit/                 Vitest（136 项）
 │  ├─ e2e/                  Playwright + Electron E2E（7 套）
 │  ├─ rehearsal/            现场彩排脚本
 │  ├─ perf/                 性能基准工具
@@ -134,7 +135,7 @@ windowrecipe/
 
 ## 仍待完成 / 已知边界
 
-- **真实 DeepSeek 联调**：需用户提供 API Key，写入服务器 env 后验证真实文本与视觉请求及限流/错误处理；此前全部 AI 自动化使用本地 mock。
+- **真实 DeepSeek 联调**：已完成（2026-12-21，安装版 25/25 断言，证据 `docs/evidence/iter-8/real-ai/`）；曾出现在聊天中的临时 DeepSeek Key 建议轮换，轮换后只需更新服务器 `/etc/windowrecipe-relay.env` 并重启 relay，客户端无需重新打包。
 - **人工验收**：3 分钟演示视频与 5 分钟人工口述彩排由作者本人在真实设备上完成；全新干净 Windows 账户/虚拟机验收尚未完成（本机已完成安装版静默覆盖与隔离数据目录验证）。
 - **功能边界**：不录制视频/音频、不自动回放；OCR 辅助打码、诊断包、自动备份恢复、受控 Agent 等 P1/P2 仍未实现；不采集悬停/鼠标移动与密码内容。
 - **中转与运维**：`47.86.230.101.sslip.io` 为演示用免费域名（无品牌感），切换正式域名需重新签发证书并重新打包客户端；当前 SSH 22 对公网开放（仅密钥登录），可后续进一步限制来源 IP；服务器按量计费，香港实例 `¥0.167/小时`，300 元试用额度约可覆盖 1796 小时，超出需自付，请关注试用余额与到期时间。
@@ -142,7 +143,7 @@ windowrecipe/
 
 ## 课程与交付材料索引
 
-- [测试报告](docs/test-report.md)（§17 为当前迭代）
+- [测试报告](docs/test-report.md)（§17–§18 为当前迭代）
 - [迭代八记录](docs/iterations/iter-8-builtin-ai-relay-simplified-ui.md)（当前）
 - [迭代七记录：白底深蓝黑导出 / 每步多图 / AI 深度成稿](docs/iterations/iter-7-export-multi-image-ai-deep-draft.md)
 - [迭代六记录：AI 整理 / 质量概览 / 安全与隐私 / 视觉默认关闭](docs/iterations/iter-6-ai-organize-overview-security.md)
