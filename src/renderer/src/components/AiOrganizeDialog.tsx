@@ -67,7 +67,7 @@ export function AiOrganizeDialog({
   const [applyingId, setApplyingId] = useState<string | null>(null);
   const [appliedCount, setAppliedCount] = useState(0);
 
-  const available = Boolean(aiSettings && aiSettings.enabled && aiSettings.hasKey && aiSettings.keyAvailable);
+  const available = Boolean(aiSettings?.enabled && aiSettings.ready);
 
   const run = useCallback(async (): Promise<void> => {
     if (!available) return;
@@ -143,7 +143,7 @@ export function AiOrganizeDialog({
   return (
     <Modal
       open={open}
-      title="AI 整理建议"
+      title="整理步骤"
       onClose={onClose}
       width={760}
       footer={
@@ -177,13 +177,15 @@ export function AiOrganizeDialog({
 
         {!available && aiSettings ? (
           <div className="ai-organize-unavailable" role="status" data-testid="ai-organize-unavailable">
-            <strong>当前无法生成整理建议：文本模型未启用或未配置。</strong>
+            <strong>当前无法生成整理建议：内置 AI 服务尚未就绪。</strong>
             <p>
-              请先到{' '}
+              {aiSettings && !aiSettings.enabled ? 'AI 服务已被关闭，请先到 ' : ''}
               <Link to="/ai" onClick={onClose} className="ai-link">
                 AI 助手
-              </Link>{' '}
-              中启用 AI 助手并保存可用的文本模型与 API Key。教程仍可全程手动编辑。
+              </Link>
+              {aiSettings && !aiSettings.enabled
+                ? ' 中重新开启。教程仍可全程手动编辑。'
+                : ` ${aiSettings?.reason ?? '此版本未内置 AI 服务配置，仍可手动编辑。'}`}
             </p>
           </div>
         ) : !aiSettings ? (

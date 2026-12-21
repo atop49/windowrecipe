@@ -122,17 +122,9 @@ const reorderSchema = z
   .strict();
 const aiSettingsPatchSchema = z
   .object({
-    baseUrl: z.string().max(500).optional(),
-    model: z.string().max(100).optional(),
     enabled: z.boolean().optional(),
     autoDraft: z.boolean().optional(),
     sendWindowTitle: z.boolean().optional(),
-    apiKey: z.string().max(500).optional(),
-    clearKey: z.boolean().optional(),
-    visionBaseUrl: z.string().max(500).optional(),
-    visionModel: z.string().max(100).optional(),
-    visionApiKey: z.string().max(500).optional(),
-    clearVisionKey: z.boolean().optional(),
     visionEnabled: z.boolean().optional(),
   })
   .strict();

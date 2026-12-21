@@ -135,7 +135,7 @@ export class AiClient {
           const status = response.status;
           const detail = await this.readErrorText(response);
           if (status === 401 || status === 403) {
-            throw new AppError('AI_AUTH', 'API Key 无效或没有权限，请在设置中检查 Key 与模型。', {
+            throw new AppError('AI_AUTH', 'AI 服务鉴权失败，请安装最新版应用或稍后重试。', {
               status,
             });
           }
@@ -145,14 +145,18 @@ export class AiClient {
             throw new AppError('AI_RATE_LIMITED', 'AI 服务限流，请稍后重试。', { status });
           }
           if (status >= 500) {
-            throw new AppError('AI_SERVER', `AI 服务暂时不可用（HTTP ${status}）。`, {
+            const message =
+              status === 503
+                ? 'AI 服务暂时不可用（HTTP 503），请稍后重试；当前使用本地模板。'
+                : `AI 服务暂时不可用（HTTP ${status}）。`;
+            throw new AppError('AI_SERVER', message, {
               status,
               ...(detail ? { remote: detail } : {}),
             });
           }
           throw new AppError(
             'AI_BAD_RESPONSE',
-            `AI 请求被拒绝（HTTP ${status}），请检查模型名称与接口地址。`,
+            `AI 请求被拒绝（HTTP ${status}），请稍后重试或改用本地模板。`,
             {
               status,
               ...(detail ? { remote: detail } : {}),
@@ -181,7 +185,7 @@ export class AiClient {
         } else if (timedOut) {
           appError = new AppError('AI_TIMEOUT', 'AI 响应超时，已保留原有内容。');
         } else {
-          appError = new AppError('AI_NETWORK', '无法连接 AI 服务，请检查网络与接口地址。');
+          appError = new AppError('AI_NETWORK', '无法连接 AI 服务，请检查网络后重试。');
         }
         lastError = appError;
         const retryable: ErrorCodeLike[] = ['AI_TIMEOUT', 'AI_NETWORK', 'AI_RATE_LIMITED', 'AI_SERVER'];

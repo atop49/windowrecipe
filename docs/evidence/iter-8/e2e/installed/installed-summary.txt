@@ -1,0 +1,7 @@
+﻿run-e2e.mjs exit=0 :  | == 收尾 |  | E2E PASSED — 42 项断言
+run-e2e-export.mjs exit=0 :   ok 44 - 预检后教程变化 → EXP_PRECHECK_STALE（不按旧结果导出） |   ok 45 - 页面无未捕获错误（实际：0） |  | EXPORT E2E PASSED — 45 项断言
+run-e2e-recording.mjs exit=0 :  | 录制增强 E2E 通过：35 项断言 |   artifacts: D:\个人作品\windowrecipe\_work\installed-final2 |   dataDir: C:\Users\王骐\AppData\Local\Temp\wr-recording-e2e-f9nvqI
+run-e2e-ai.mjs exit=0 :   ok 24 - 取消后不生成 AI 封面 |   ok 25 - 页面无未捕获错误（实际：0） |  | AI E2E PASSED — 25 项断言
+run-e2e-review.mjs exit=0 :   ok 33 - AI 不可用时检查与整理选项禁用 |   ok 34 - AI 不可用时没有发出任何模型请求 |  | AI 帮检查 E2E 通过 34 项。证据目录：D:\个人作品\windowrecipe\_work\installed-final2
+run-e2e-organize.mjs exit=0 :   ok 27 - 安全与隐私页包含七节说明并与文档路径同口径 |   ok 28 - 全程 0 页面错误（） |  | 全部通过：28 项断言
+run-e2e-deep.mjs exit=0 :   ok 30 - 缩略图条与持久化数据保持一致 |   ok 31 - 页面无未捕获错误与 console.error（实际：0） |  | AI 深度成稿 + 多图 E2E 通过 31 项。证据目录：D:\个人作品\windowrecipe\_work\installed-final2

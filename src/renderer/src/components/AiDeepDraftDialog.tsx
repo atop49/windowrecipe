@@ -73,13 +73,8 @@ export function AiDeepDraftDialog({
 
   if (!open) return null;
 
-  const visionReady = Boolean(
-    aiSettings?.visionEnabled &&
-    aiSettings.visionKeyAvailable &&
-    aiSettings.visionBaseUrl &&
-    aiSettings.visionModel,
-  );
-  const textReady = Boolean(aiSettings?.enabled && aiSettings.hasKey && aiSettings.keyAvailable);
+  const visionReady = Boolean(aiSettings?.ready && aiSettings.visionEnabled);
+  const textReady = Boolean(aiSettings?.enabled && aiSettings.ready);
   const selectedStep = steps.find((step) => step.id === selectedStepId) ?? null;
 
   async function run(): Promise<void> {
@@ -165,7 +160,7 @@ export function AiDeepDraftDialog({
       onClose={() => {
         if (!running) onClose();
       }}
-      title="AI 深度成稿"
+      title="深度成稿"
       width={760}
       footer={
         <div className="ai-deep-foot">
@@ -196,12 +191,10 @@ export function AiDeepDraftDialog({
     >
       <div className="ai-deep-dialog" data-testid="ai-deep-dialog">
         <p className="muted">
-          结合整篇教程上下文、每步操作摘要与现有文字，生成更完整的教程初稿；配置并启用视觉模型且明确同意后，还会观察每步第一张结果截图（已包含标注与马赛克，不含操作前帧）。
+          结合整篇教程上下文、每步操作摘要与现有文字，生成更完整的教程初稿；开启截图理解并明确同意后，还会观察每步第一张结果截图（已包含标注与马赛克，不含操作前帧）。
         </p>
         {!textReady && (
-          <NoticeBanner tone="warn">
-            当前无法生成：AI 文本模型尚未就绪（需要在 AI 助手页启用并保存 API Key）。教程内容不会被修改。
-          </NoticeBanner>
+          <NoticeBanner tone="warn">当前无法生成：内置 AI 服务尚未就绪。教程内容不会被修改。</NoticeBanner>
         )}
         <div className="ai-deep-options">
           <div className="ai-deep-scope" role="radiogroup" aria-label="深度成稿范围">
@@ -238,11 +231,11 @@ export function AiDeepDraftDialog({
               data-testid="ai-deep-allow-images"
             />
             <span>
-              <ImageIcon size={14} aria-hidden="true" /> 允许发送本次范围的步骤截图给视觉模型（可选）
+              <ImageIcon size={14} aria-hidden="true" /> 允许本次生成借助 AI 理解截图（可选）
               <small>
                 {visionReady
-                  ? `视觉模型：${aiSettings?.visionModel ?? ''}。每步最多发送第一张结果截图；不勾选则仅依据文字生成。`
-                  : '尚未启用视觉模型，本次只能基于文字生成。可在 AI 助手页配置。'}
+                  ? '每步最多发送第一张结果截图；不勾选则仅依据文字生成。'
+                  : '尚未开启「允许 AI 理解截图」，本次只能基于文字生成。可在「AI 助手」中开启。'}
               </small>
             </span>
           </label>

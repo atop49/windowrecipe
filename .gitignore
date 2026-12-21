@@ -1,4 +1,4 @@
-﻿node_modules/
+node_modules/
 out/
 dist/
 release/
@@ -10,3 +10,6 @@ tests/e2e-artifacts/
 tests/unit/.tmp/
 _work/
 !docs/evidence/**/*.log
+.secrets/
+__pycache__/
+*.pyc

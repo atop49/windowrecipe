@@ -2500,7 +2500,7 @@ body.hud-mode #root {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  flex: 1 1 420px;
+  flex: 1 1 520px;
   min-width: 0;
 }
 
@@ -2517,7 +2517,7 @@ body.hud-mode #root {
   border-radius: 10px;
   padding: 3px 8px;
   margin-left: -8px;
-  font-size: 23px;
+  font-size: clamp(19px, 1.4vw, 23px);
   font-weight: 760;
   letter-spacing: -0.01em;
   color: var(--ink);

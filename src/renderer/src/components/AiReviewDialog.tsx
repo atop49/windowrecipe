@@ -77,17 +77,8 @@ export function AiReviewDialog({
   const [result, setResult] = useState<AiReviewResult | null>(null);
   const seqRef = useRef(0);
 
-  const textConfigured = Boolean(
-    aiSettings && aiSettings.enabled && aiSettings.hasKey && aiSettings.keyAvailable,
-  );
-  const visionConfigured = Boolean(
-    aiSettings &&
-    aiSettings.visionEnabled &&
-    aiSettings.visionBaseUrl.trim() &&
-    aiSettings.visionModel.trim() &&
-    aiSettings.hasVisionKey &&
-    aiSettings.visionKeyAvailable,
-  );
+  const textConfigured = Boolean(aiSettings?.enabled && aiSettings.ready);
+  const visionConfigured = Boolean(aiSettings?.ready && aiSettings.visionEnabled);
   const hasSelection = Boolean(selectedStepId && steps.some((step) => step.id === selectedStepId));
   const effectiveScope: AiReviewScope = scope === 'step' && hasSelection ? 'step' : 'tutorial';
   const noSteps = steps.length === 0;
@@ -154,7 +145,7 @@ export function AiReviewDialog({
   return (
     <Modal
       open={open}
-      title="AI 帮检查"
+      title="检查问题"
       onClose={onClose}
       width={720}
       footer={
@@ -179,22 +170,20 @@ export function AiReviewDialog({
       <div className="ai-review" data-testid="ai-review-dialog">
         <p className="ai-review-intro">
           AI 会对照教程的标题、简介、步骤事件摘要与文字描述，指出可能的事实不一致、描述缺漏和难懂的表达；
-          配置视觉模型并明确同意后，还会逐张核对截图里的实际界面与文字是否一致；截图可能只覆盖分屏中的一个窗口，
+          开启截图理解并明确同意后，还会逐张核对截图里的实际界面与文字是否一致；截图可能只覆盖分屏中的一个窗口，
           画面里没看到的步骤不会被当成错误结论。
         </p>
 
         {!textConfigured && (
           <div className="ai-review-unavailable" role="status" data-testid="ai-review-unavailable">
-            <strong>当前无法检查：AI 文本模型尚未就绪。</strong>
+            <strong>当前无法检查：内置 AI 服务尚未就绪。</strong>
             <p>
               {aiSettings && !aiSettings.enabled
-                ? 'AI 助手已被关闭。'
-                : aiSettings && aiSettings.hasKey && !aiSettings.keyAvailable
-                  ? '已保存的 API Key 无法解密，请重新填写。'
-                  : '请在 AI 助手中填写接口地址、模型与 API Key，并启用 AI。'}
+                ? 'AI 服务已被关闭，可在「AI 助手」中重新开启。'
+                : (aiSettings?.reason ?? '此版本未内置 AI 服务配置，仍可手动编辑或使用本地模板。')}
             </p>
             <a href="#/ai" onClick={onClose}>
-              前往 AI 助手设置
+              前往 AI 助手
             </a>
           </div>
         )}
@@ -237,17 +226,16 @@ export function AiReviewDialog({
                 data-testid="ai-review-allow-images"
               />
               <span>
-                <strong>允许发送本次检查范围的截图给视觉模型（可选）</strong>
+                <strong>允许本次检查借助 AI 理解截图（可选）</strong>
                 <small>
                   {visionConfigured ? (
                     <>
-                      视觉模型：{aiSettings?.visionModel}（{aiSettings?.visionBaseUrl}）。
                       每张截图会先在本地把标注与马赛克烘焙进图片，再逐张发送（默认发送操作后帧）；只用于核对图文一致性。
                       不勾选则绝不发送截图。
                     </>
                   ) : (
                     <>
-                      尚未启用或配置可用的视觉模型（需在「AI 助手」中开启视觉模型并配置支持图像输入的模型）。
+                      尚未开启「允许 AI 理解截图」（可在「AI 助手」中开启，需使用支持图像输入的模型）。
                       本次只能检查文字，<strong>图文一致性会标记为“未检查”</strong>，AI 不会猜测截图内容。
                     </>
                   )}

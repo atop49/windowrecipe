@@ -235,7 +235,7 @@ async function waitEditor(id) {
   while (Date.now() < end) {
     if (
       page.url().includes(`/editor/${id}`) &&
-      (await page.locator('[data-testid="open-ai-organize"]').count()) > 0
+      (await page.locator('[data-testid="open-ai-inspect"]').count()) > 0
     ) {
       return true;
     }
@@ -246,7 +246,9 @@ async function waitEditor(id) {
 
 async function openOrganizeAndWait() {
   const before = mock.requests.length;
-  await page.locator('[data-testid="open-ai-organize"]').click();
+  await page.locator('[data-testid="open-ai-inspect"]').click();
+  await page.locator('[data-testid="ai-hub-inspect"]').waitFor({ state: 'visible', timeout: 8000 });
+  await page.locator('[data-testid="hub-organize"]').click();
   await page.locator('[data-testid="ai-organize-dialog"]').waitFor({ state: 'visible', timeout: 8000 });
   await untilRead(
     () => page.locator('[data-testid="ai-organize-suggestions"]').count(),
@@ -286,8 +288,12 @@ try {
   const port = await listen(server);
   const mockBase = `http://127.0.0.1:${port}/v1`;
   console.log(`mock AI 服务：${mockBase}`);
+  env.WR_BUILTIN_AI_URL = mockBase;
+  env.WR_BUILTIN_AI_TOKEN = 'wr-local-e2e-token';
+  env.WR_BUILTIN_AI_MODEL = 'mock-text';
+  env.WR_BUILTIN_AI_VISION_MODEL = 'mock-vl';
 
-  phase('启动应用并配置文本模型（关闭自动初稿）');
+  phase('启动应用并检查内置 AI 服务（关闭自动初稿）');
   app = await electron.launch({
     executablePath: packagedExe || electronPath,
     args: packagedExe ? [] : [root],
@@ -302,14 +308,19 @@ try {
   });
   await untilRead(bodyText, (text) => text.includes('教程库'), '教程库页面');
   const configured = await call('ai.updateSettings', {
-    baseUrl: mockBase,
-    model: 'mock-text',
-    apiKey: 'sk-local-organize-text',
     enabled: true,
     autoDraft: false,
     sendWindowTitle: false,
   });
-  check(configured.hasKey && configured.enabled && !configured.autoDraft, '文本模型已启用且未开启自动初稿');
+  check(
+    configured.ready &&
+      configured.hasKey &&
+      configured.enabled &&
+      !configured.autoDraft &&
+      configured.baseUrl === mockBase &&
+      configured.model === 'mock-text',
+    '内置 AI 服务已启用且未开启自动初稿',
+  );
 
   phase('录制三段手动步骤并进入编辑器');
   const id = await recordManual(['打开设置窗口', '在外观选项中选择主题', '确认修改并关闭窗口']);

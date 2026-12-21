@@ -377,7 +377,7 @@ try {
     (state) => state === 'none',
     '敏感自查状态保存为无敏感信息',
   );
-  await clickButton(page, '确认本步', '.ed2-side');
+  await clickButton(page, '确认本步', '.ed2-head');
   await until(
     async () => {
       const result = await callApi(page, 'tutorials.get', python.id);

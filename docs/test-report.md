@@ -477,3 +477,56 @@ npm run package
 - `docs/evidence/iter-7/e2e/`：`final-verify.log`、开发版七套日志（`test-e2e.log`、`test-e2e-ai.log`、`test-e2e-export.log`、`test-e2e-recording.log`、`test-e2e-review.log`、`test-e2e-organize.log`、`test-e2e-deep.log`）、`final-deep-e2e.log`、`final-export-e2e.log`、`export-sample.{html,md,pdf}`、`deep-e2e-result.json`、mock 服务 `mock-openai-server.mjs`；`packaged/` 与 `installed/` 各有六套日志；彩排日志 `rehearsal-installed.log`。
 - `docs/evidence/iter-7/package/`：`package.log`、`package-summary.txt`（哈希与字节数汇总）；`docs/evidence/iter-7/rehearsal-installed/`：安装版彩排结果 JSON 与截图。
 - 实现记录：`docs/iterations/iter-7-export-multi-image-ai-deep-draft.md`；安全口径：`docs/security-privacy.md` 与应用内“安全与隐私”页；复现命令见 README「开发与测试」。
+
+## 17. 迭代八验证记录（内置 AI 服务、中转部署、AI Hub 与界面简化，2026-12-21）
+
+### 17.1 本轮变更
+
+- **内置 AI 配置（客户端不再要求用户配置 AI）**：新增 `src/shared/builtinAi.ts`、`electron.vite.config.ts` 构建期从 `.secrets/relay.json` 注入 `__WR_BUILTIN_AI__`（baseUrl/appToken/model/visionModel）。`aiSettingsService.ts` 重写为仅保存偏好（启用 AI、自动初稿、发送窗口标题、允许 AI 理解截图），不再保存或读取用户 API Key；旧用户密钥字段不再使用。`AiSettingsView` 增 `ready/serviceName/reason` 并保留旧派生字段兼容；IPC patch schema 严格限定四个布尔开关。
+- **中转服务与部署**：新增 `deploy/relay/relay.py`（Python 3 标准库）、`windowrecipe-relay.service`、`nginx-windowrecipe-relay.conf`、`install-server.sh`、`README.md`；部署至阿里云香港 ECS `i-j6cdn0xhulyasz3ih6pl`（`47.86.230.101`，Ubuntu 22.04），对外 `https://47.86.230.101.sslip.io`，Let's Encrypt 证书自动签发/续期；Nginx 终止 TLS 并反代 `127.0.0.1:8787`。安全组入方向：HTTP 80、HTTPS 443、SSH 22、ICMP；删除默认 RDP 3389；sshd 设 `PermitRootLogin prohibit-password`、`PasswordAuthentication no`、`KbdInteractiveAuthentication no`。
+- **AI 界面整合**：新增 `AiHubDialog.tsx`，编辑器顶部由 4 个 AI 按钮归并为 **AI 成稿**（深度成稿 / 快速草稿）与 **AI 检查整理**（检查问题 / 整理步骤）；原 `AiDeepDraftDialog`、`AiReviewDialog`、`AiOrganizeDialog` 仍作为子功能弹窗，就绪判断统一改为内置服务 `ready + enabled`；`SettingsPage` AI 分支重写为“内置 AI 服务”单卡（4 开关 + 测试内置服务 + 最近结果 + 运行记录）；编辑器右栏精简为敏感自查、教程信息与简介；“保留版本、预检并导出、确认本步”等主要动作保留。
+- **新增单测**：`tests/unit/aiSettingsService.test.ts`（6 项，内置配置/偏好/测试连接/视觉开关/不可用原因）。
+
+### 17.2 测试与验证
+
+| 项目 | 结果 | 证据 |
+| --- | --- | --- |
+| `npm run verify`（typecheck / lint / unit / build / UIA） | 通过；**12 个测试文件、134 项单测通过** | `docs/evidence/iter-8/e2e/final-verify.log` |
+| 主流程 E2E（`npm run test:e2e`） | **42 / 42** | `docs/evidence/iter-8/e2e/test-e2e.log` |
+| 导出 E2E（`test:e2e:export`） | **45 / 45** | `test-e2e-export.log` |
+| 录制增强 E2E（`test:e2e:recording`） | **35 / 35** | `test-e2e-recording.log` |
+| AI 初稿 E2E（`test:e2e:ai`） | **25 / 25** | `test-e2e-ai.log` |
+| AI 帮检查 E2E（`test:e2e:review`） | **34 / 34** | `test-e2e-review.log` |
+| AI 整理/概览/安全页 E2E（`test:e2e:organize`） | **28 / 28** | `test-e2e-organize.log` |
+| AI 深度成稿/多图/导出主题 E2E（`test:e2e:deep`） | **31 / 31** | `test-e2e-deep.log` |
+| 安装版（静默覆盖安装后）复跑以上七套 E2E | **全部通过（42 / 45 / 35 / 25 / 34 / 28 / 31）** | `docs/evidence/iter-8/e2e/installed/` |
+| 中转 unittest（`tests/relay/test_relay.py`） | **12 / 12**（进程内假上游） | `python -m unittest discover -s tests\relay -v` 输出见迭代八记录 |
+
+说明：AI 相关 E2E 均通过环境变量 `WR_BUILTIN_AI_URL/TOKEN/MODEL/VISION_MODEL` 指向本地 mock 服务，验证内置配置、AI 成稿（快速草稿/深度成稿）/检查整理入口、视觉逐次授权、条件写回与失败回退、隐私文案等流程；不访问真实 DeepSeek 服务。
+
+### 17.3 打包与安装
+
+- 安装包：`release/WindowRecipe-1.0.0-x64-setup.exe`，**128,853,187 字节**，2026-12-21 16:29:27 生成（安全与隐私页定稿后的最终重建），SHA-256 `D88161DFB92ED8142868D6B36F8B4945B245B351CCD666693BE83C7A49B3FE2B`。
+- `release/win-unpacked/WindowRecipe.exe` 与静默 `/S` 覆盖安装后的 `%LOCALAPPDATA%\Programs\WindowRecipe\WindowRecipe.exe` SHA-256 均为 `34B2C8018763FFF468698C37250E08CAAF064B06371AC3AF602B2B65C3AA90A9`；`UiaHelper.exe` 均为 `AE9F9C27E92AD77BABCB68EC3DF48BB3EE7F84DC1CAEB2D5FCF23CC56A4759F9`；版本 1.0.0.0。
+- 内置配置审计：`app.asar` 主进程可检索到 `47.86.230.101.sslip.io` 与 appToken（仅主进程需要）；`out/renderer/assets/*.js` 未检索到 appToken；用户数据目录无模型 Key。
+
+### 17.4 中转线上检查（按当前部署状态）
+
+- `GET https://47.86.230.101.sslip.io/healthz` → `{"ok":true,"service":"windowrecipe-relay","version":"1.0.0","model":"deepseek-flash","configured":false,...}`。
+- 携带 `.secrets/relay.json` 中 appToken 调用 `POST /v1/chat/completions` → HTTP **503**，`code: relay_not_configured`（服务器端 `/etc/windowrecipe-relay.env` 的 `DEEPSEEK_API_KEY` 尚未配置）；不带认证 → HTTP **401**。TLS 访问正常。
+- **结论**：内置中转链路、鉴权、未配置降级与客户端回退模板已实测；真实 DeepSeek 文本/视觉请求与模型输出质量尚未验收，待用户提供 API Key 后写入服务器 env、重启 `windowrecipe-relay` 并复测（`/healthz` 应显示 `configured: true`）。客户端无需重新打包。
+
+### 17.5 已知边界与未验证项
+
+1. **真实模型**：文本/视觉 AI 全部使用本地 mock 验证；真实 DeepSeek Key 未配置，实际中文文案、JSON 遵循度、视觉理解效果、限流/故障表现待联调。
+2. **人工验收**：作者本人 3 分钟演示视频、5 分钟口述彩排、最终作品说明文档/AI 使用说明定稿仍未完成；全新 Windows 测试账户/VM 验收仍未完成（本轮完成了本机安装版覆盖安装与七套安装版 E2E）。
+3. **安全边界**：客户端内置 appToken 可被提取并在限流/并发/固定模型白名单内复用，本方案适合个人课程演示，不是多租户鉴权；SSH 22 暂对公网开放（仅密钥登录）；中转域名使用免费 `sslip.io`；截图里的敏感信息仍需人工检查/打码，无本地 OCR。
+4. **服务器费用**：香港实例按量计费约 ¥0.167/小时，300 元额度约覆盖 1796 小时，余额/有效期到期后可能自付；请关注试用中心并及时释放/续费。
+5. 安装包未签名（SmartScreen 可能提示）；`release/`、`_work/` 与 `.secrets/` 不入库；`deploy/relay/__pycache__` 与客户端每次 `npm run verify` 生成的缓存已清理/忽略。
+
+### 17.6 证据索引
+
+- `docs/evidence/iter-8/e2e/`：`final-verify.log`、开发版七套日志、`installed/` 安装版七套日志；`package/package-summary.txt` 记录最终哈希与安装版哈希。
+- `docs/evidence/iter-8/ui/`：内置 AI 设置页、AI 成稿 Hub、深度成稿结果、编辑器简化布局等截图。
+- `docs/evidence/iter-8/deployment/`：中转健康检查、未授权 401、未配置上游 503 的输出；`deploy/relay/README.md` 为部署与运维说明。
+- 实现记录：`docs/iterations/iter-8-builtin-ai-relay-simplified-ui.md`；安全口径：`docs/security-privacy.md`（security-v2）与应用内“安全与隐私”页。

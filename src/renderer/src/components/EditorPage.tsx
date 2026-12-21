@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
-  Bot,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronUp,
-  Combine,
   Download,
   FileText,
   GripVertical,
@@ -38,7 +36,6 @@ import {
   actionLabel,
   formatClock,
   formatFullDate,
-  formatRelative,
   sensitiveLabel,
   sourceLabel,
   workflowLabel,
@@ -49,6 +46,7 @@ import { ExportDialog } from './ExportDialog';
 import { AiReviewDialog } from './AiReviewDialog';
 import { AiOrganizeDialog } from './AiOrganizeDialog';
 import { AiDeepDraftDialog } from './AiDeepDraftDialog';
+import { AiHubDialog, type AiHubMode } from './AiHubDialog';
 import { RichTextEditor, type SelectionInfo } from './RichTextEditor';
 import { AnnotationEditor } from './AnnotationEditor';
 import { effectiveImages } from '@shared/schemas/stepImage';
@@ -208,6 +206,7 @@ export function EditorPage(): ReactNode {
   const [exportOpen, setExportOpen] = useState(false);
   const [aiReviewOpen, setAiReviewOpen] = useState(false);
   const [organizeOpen, setOrganizeOpen] = useState(false);
+  const [aiHub, setAiHub] = useState<AiHubMode | null>(null);
   const [frame, setFrame] = useState<'after' | 'before'>('after');
   const [activeImageId, setActiveImageId] = useState<string | null>(null);
   const activeImageRef = useRef<string | null>(null);
@@ -564,6 +563,25 @@ export function EditorPage(): ReactNode {
     const allowed = await withCleanDraft();
     if (!allowed) return;
     setAiReviewOpen(true);
+  }
+
+  async function openAiHub(mode: AiHubMode): Promise<void> {
+    if (busy !== null || editingLocked || steps.length === 0) return;
+    setError(null);
+    const allowed = await withCleanDraft();
+    if (!allowed) return;
+    setAiHub(mode);
+  }
+
+  async function startQuickDraftFromHub(): Promise<void> {
+    setAiHub(null);
+    if (!aiSettings?.ready || !aiSettings.enabled) {
+      setError('内置 AI 服务尚未就绪，教程内容未被修改。');
+      return;
+    }
+    const allowed = await withCleanDraft();
+    if (!allowed) return;
+    await startManualDraft();
   }
 
   function locateReviewStep(stepId: string): void {
@@ -1197,6 +1215,10 @@ export function EditorPage(): ReactNode {
 
   async function startManualDraft(): Promise<void> {
     if (aiJobRef.current?.status === 'running') return;
+    if (!aiSettings?.ready || !aiSettings.enabled) {
+      setError('内置 AI 服务尚未就绪，教程内容未被修改。');
+      return;
+    }
     setError(null);
     try {
       const progress = await unwrap(api.ai.generateDraft(tutorialId));
@@ -1378,50 +1400,25 @@ export function EditorPage(): ReactNode {
           )}
           <button
             type="button"
-            className="btn ghost small"
-            onClick={() => void openAiReview()}
-            disabled={busy !== null || editingLocked || steps.length === 0}
-            title="让 AI 只读检查教程的事实、完整性、表达与（可选）图文一致性；不会修改任何内容。"
-            data-testid="open-ai-review"
-          >
-            <Bot size={14} aria-hidden="true" />
-            AI 帮检查
-          </button>
-          <button
-            type="button"
-            className="btn ghost small"
-            onClick={() => void openAiOrganize()}
-            disabled={busy !== null || editingLocked || steps.length === 0}
-            title="让 AI 提出合并、拆分或补全步骤的建议；不会直接改动教程，每条建议都需要你确认后才会应用。"
-            data-testid="open-ai-organize"
-          >
-            <Combine size={14} aria-hidden="true" />
-            AI 整理建议
-          </button>
-          <button
-            type="button"
             className="btn soft small"
-            onClick={() => void openDeepDraft()}
+            onClick={() => void openAiHub('write')}
             disabled={busy !== null || editingLocked || steps.length === 0}
-            title="结合整篇上下文、文字说明与（可选）截图，生成更完整的教程初稿建议；只生成建议，逐条确认后才应用。"
-            data-testid="open-ai-deep-draft"
-          >
-            <Sparkles size={14} aria-hidden="true" />
-            AI 深度成稿
-          </button>
-          <button
-            type="button"
-            className="btn soft small"
-            onClick={() => void startManualDraft()}
-            disabled={aiRunning || busy !== null || editingLocked || steps.length === 0}
-            title={
-              aiSettings && (!aiSettings.enabled || !aiSettings.hasKey || !aiSettings.keyAvailable)
-                ? '尚未配置 AI：点击后若 AI 不可用会给出提示，本地模板始终可用。'
-                : '让 AI 在后台为仍是草稿的纯文本步骤生成中文标题与描述；不会覆盖人工编辑过的步骤。'
-            }
+            title="让 AI 帮你写完整：深度成稿（先看建议）或快速草稿（批量改写纯文本草稿）。"
+            data-testid="open-ai-write"
           >
             {aiRunning ? <Spinner size={14} /> : <Sparkles size={14} aria-hidden="true" />}
-            {aiRunning ? 'AI 处理中…' : '生成 AI 初稿'}
+            AI 成稿
+          </button>
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={() => void openAiHub('inspect')}
+            disabled={busy !== null || editingLocked || steps.length === 0}
+            title="让 AI 检查问题（只读）或整理步骤（逐条确认后应用）。"
+            data-testid="open-ai-inspect"
+          >
+            <Sparkles size={14} aria-hidden="true" />
+            AI 检查整理
           </button>
           <button
             type="button"
@@ -1638,9 +1635,6 @@ export function EditorPage(): ReactNode {
                 </button>
               )}
             </div>
-            <p className="muted small">
-              拖动步骤可排序；上移/下移同时支持键盘操作。撤销删除会把步骤追加到末尾。
-            </p>
           </div>
         </aside>
 
@@ -1918,25 +1912,6 @@ export function EditorPage(): ReactNode {
                 </span>
                 <span className="muted small">修订 v{selectedStep.revision}</span>
               </div>
-              <dl className="ed2-kv">
-                <div>
-                  <dt>动作类型</dt>
-                  <dd>{actionLabel(selectedStep.actionType)}</dd>
-                </div>
-                <div>
-                  <dt>文字来源</dt>
-                  <dd>{sourceLabel(selectedStep.textSource)}</dd>
-                </div>
-                <div>
-                  <dt>确认时间</dt>
-                  <dd>{selectedStep.confirmedAt ? formatFullDate(selectedStep.confirmedAt) : '尚未确认'}</dd>
-                </div>
-                <div>
-                  <dt>最近更新</dt>
-                  <dd>{formatRelative(selectedStep.updatedAt)}</dd>
-                </div>
-              </dl>
-
               <div className="ed2-sensitive">
                 <div className="ed2-card-subtitle">敏感信息自查</div>
                 <div className="ed2-sensitive-grid" role="group" aria-label="敏感信息自查">
@@ -1979,27 +1954,12 @@ export function EditorPage(): ReactNode {
                   </button>
                 </div>
                 <p className="muted small">
-                  当前：{sensitiveLabel(sensitiveNow)} · 编辑区中有 {masksInDraft} 处马赛克遮挡。
-                  “已打码”需要至少一处有效马赛克或遮挡；“无敏感信息”不能与马赛克并存。
-                </p>
-                <p className="muted small">
-                  修改文字、标注或截图后，敏感自查会自动回到“未检查”；确认本步前必须先完成自查。
+                  当前：{sensitiveLabel(sensitiveNow)} · 已添加马赛克 {masksInDraft}{' '}
+                  处。修改内容后需重新自查。
                 </p>
               </div>
-
-              <button
-                type="button"
-                className="btn primary ed2-confirm"
-                onClick={() => void confirmSelected()}
-                disabled={opDisabled || (selectedStep.workflowState === 'confirmed' && saveState === 'saved')}
-              >
-                <CheckCircle2 size={15} aria-hidden="true" />
-                {selectedStep.workflowState === 'confirmed' && saveState === 'saved'
-                  ? '本步已确认'
-                  : '确认本步'}
-              </button>
               <p className="muted small">
-                确认前会由主进程重新校验：标题/正文非空、截图存在可读、敏感自查为“无敏感信息”或“已打码”，且必须先保存当前修改。确认后仍可继续编辑，任何改动都会退回“已编辑”。
+                完成自查后，使用顶部“确认本步”；服务端会重新校验标题、正文与截图。
               </p>
             </section>
           )}
@@ -2009,22 +1969,11 @@ export function EditorPage(): ReactNode {
               <FileText size={15} aria-hidden="true" />
               <h4>教程信息</h4>
             </div>
-            <dl className="ed2-kv">
-              <div>
-                <dt>步骤数</dt>
-                <dd>
-                  {steps.length}（已确认 {confirmedCount}）
-                </dd>
-              </div>
-              <div>
-                <dt>标题来源</dt>
-                <dd>{sourceLabel(titleSourceNow)}</dd>
-              </div>
-              <div>
-                <dt>创建时间</dt>
-                <dd>{formatFullDate(tutorial.createdAt)}</dd>
-              </div>
-            </dl>
+            <p className="ed2-summary-meta">
+              {steps.length} 步 · 已确认 {confirmedCount} · 标题来源：{sourceLabel(titleSourceNow)} ·
+              简介来源：
+              {sourceLabel(summarySourceNow)}
+            </p>
             <label className="field ed2-summary-field">
               <span>教程简介</span>
               <textarea
@@ -2056,39 +2005,7 @@ export function EditorPage(): ReactNode {
               <Save size={13} aria-hidden="true" />
               {metaSaving === 'summary' ? '保存中…' : '保存简介'}
             </button>
-            <p className="muted small">
-              简介来源：{sourceLabel(summarySourceNow)}。人工编辑后来源变为“人工编辑”，AI
-              不会在之后的任务中自动覆盖标题或简介。
-            </p>
-          </section>
-
-          <section className="card ed2-card" aria-label="AI 说明">
-            <div className="ed2-card-head">
-              <Sparkles size={15} aria-hidden="true" />
-              <h4>AI 初稿</h4>
-            </div>
-            {aiSettings && (!aiSettings.enabled || !aiSettings.hasKey || !aiSettings.keyAvailable) ? (
-              <>
-                <p className="ed2-warn">
-                  AI 尚未配置或未启用。当前所有步骤都保留本地模板，教程仍可正常编辑与确认。
-                </p>
-                <Link to="/ai" className="btn ghost small">
-                  前往“AI 助手”设置
-                </Link>
-              </>
-            ) : (
-              <p className="muted small">
-                点击“生成 AI 初稿”后，AI
-                会在后台改写仍是草稿且未被人工编辑的纯文本步骤；只发送事件摘要与步骤文字，
-                <strong>AI 初稿不发送截图</strong>
-                。失败、超时或输出不合格的批次会保留本地模板，人工编辑和已确认的步骤会被跳过。需要核对截图时，请使用顶部“AI
-                帮检查”并显式授权。
-              </p>
-            )}
-            <p className="muted small">
-              文本来源标记始终可见：{sourceLabel('template')} / {sourceLabel('ai')} / {sourceLabel('manual')}
-              ，本步当前为“{selectedStep ? sourceLabel(selectedStep.textSource) : '—'}”。
-            </p>
+            <p className="muted small">人工修改后由你负责；AI 不会自动覆盖人工编辑的内容。</p>
           </section>
         </aside>
       </div>
@@ -2129,6 +2046,28 @@ export function EditorPage(): ReactNode {
         onClose={() => setExportOpen(false)}
         onLocateStep={locateExportStep}
         onBeforeStart={ensureExportable}
+      />
+
+      <AiHubDialog
+        open={aiHub !== null}
+        mode={aiHub ?? 'write'}
+        aiSettings={aiSettings}
+        aiRunning={aiRunning}
+        stepsCount={steps.length}
+        onClose={() => setAiHub(null)}
+        onDeepDraft={() => {
+          setAiHub(null);
+          void openDeepDraft();
+        }}
+        onQuickDraft={() => void startQuickDraftFromHub()}
+        onReview={() => {
+          setAiHub(null);
+          void openAiReview();
+        }}
+        onOrganize={() => {
+          setAiHub(null);
+          void openAiOrganize();
+        }}
       />
 
       <AiReviewDialog

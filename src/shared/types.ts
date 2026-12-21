@@ -83,6 +83,11 @@ export interface HotkeysView {
 }
 
 export interface AiSettingsView {
+  /** 本版本是否已内置可用的 AI 中转配置（无需用户填写 Key 或地址）。 */
+  ready: boolean;
+  serviceName: string;
+  /** 内置服务不可用时的原因说明；可用时为 null。 */
+  reason: string | null;
   baseUrl: string;
   model: string;
   enabled: boolean;
@@ -100,17 +105,9 @@ export interface AiSettingsView {
 }
 
 export interface AiSettingsPatch {
-  baseUrl?: string;
-  model?: string;
   enabled?: boolean;
   autoDraft?: boolean;
   sendWindowTitle?: boolean;
-  apiKey?: string;
-  clearKey?: boolean;
-  visionBaseUrl?: string;
-  visionModel?: string;
-  visionApiKey?: string;
-  clearVisionKey?: boolean;
   visionEnabled?: boolean;
 }
 

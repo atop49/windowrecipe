@@ -285,13 +285,20 @@ async function waitEditor(id) {
   while (Date.now() < end) {
     if (
       page.url().includes(`/editor/${id}`) &&
-      (await page.locator('[data-testid="open-ai-review"]').count()) > 0
+      (await page.locator('[data-testid="open-ai-inspect"]').count()) > 0
     ) {
       return true;
     }
     await sleep(80);
   }
   return false;
+}
+
+async function openReviewDialog() {
+  await page.locator('[data-testid="open-ai-inspect"]').click();
+  await page.locator('[data-testid="ai-hub-inspect"]').waitFor({ state: 'visible', timeout: 8000 });
+  await page.locator('[data-testid="hub-review"]').click();
+  await page.locator('[data-testid="ai-review-dialog"]').waitFor({ state: 'visible', timeout: 8000 });
 }
 
 async function runReviewAndWait() {
@@ -312,7 +319,12 @@ try {
   const mockBase = `http://127.0.0.1:${port}/v1`;
   console.log(`mock AI 服务：${mockBase}`);
 
-  phase('启动应用并配置文本模型');
+  env.WR_BUILTIN_AI_URL = mockBase;
+  env.WR_BUILTIN_AI_TOKEN = 'wr-local-e2e-token';
+  env.WR_BUILTIN_AI_MODEL = 'mock-text';
+  env.WR_BUILTIN_AI_VISION_MODEL = 'mock-vl';
+
+  phase('启动应用并检查内置 AI 服务');
   app = await electron.launch({
     executablePath: packagedExe || electronPath,
     args: packagedExe ? [] : [root],
@@ -328,75 +340,55 @@ try {
   await untilRead(bodyText, (text) => text.includes('教程库'), '教程库页面');
 
   const configured = await call('ai.updateSettings', {
-    baseUrl: mockBase,
-    model: 'mock-text',
-    apiKey: 'sk-local-review-text',
     enabled: true,
     autoDraft: false,
     sendWindowTitle: false,
   });
   check(
-    configured.hasKey && configured.enabled && !configured.autoDraft && configured.baseUrl === mockBase,
-    '文本模型设置保存成功（autoDraft 关闭，Key 不回显）',
+    configured.ready &&
+      configured.enabled &&
+      !configured.autoDraft &&
+      configured.baseUrl === mockBase &&
+      configured.model === 'mock-text' &&
+      configured.hasKey,
+    '内置 AI 服务就绪（文本模型来自内置配置，偏好开关可保存）',
   );
-  check(
-    !configured.hasVisionKey &&
-      configured.visionBaseUrl === '' &&
-      configured.visionModel === '' &&
-      configured.visionEnabled === false,
-    '视觉模型默认未配置且未启用，与文本模型互不混用',
-  );
+  check(!configured.hasVisionKey && configured.visionEnabled === false, '截图理解默认关闭');
 
-  phase('在 AI 助手页面配置并测试视觉模型');
+  phase('在 AI 助手页面开启截图理解并测试内置服务');
   await page
     .locator('aside.sidebar')
     .getByRole('link', { name: /AI 助手/ })
     .click();
-  await page.locator('input[aria-label="视觉模型 Base URL"]').waitFor({ state: 'visible', timeout: 10000 });
-  check((await bodyText()).includes('视觉模型未配置'), 'AI 助手页展示独立的视觉模型配置区');
-  await page.locator('input[aria-label="视觉模型 Base URL"]').fill(mockBase);
-  await page.locator('input[aria-label="视觉模型名称"]').fill('mock-vl');
-  await page.locator('input[aria-label="视觉模型 API Key"]').fill('sk-local-review-vision');
-  await page.getByRole('button', { name: '保存视觉模型' }).click();
-  const visionSaved = await untilRead(
-    () => call('ai.settings'),
-    (s) => Boolean(s.visionBaseUrl === mockBase && s.visionModel === 'mock-vl' && s.hasVisionKey),
-    '视觉模型设置保存',
-  );
-  check(
-    visionSaved.visionKeyAvailable === true && visionSaved.hasVisionKey === true,
-    '视觉模型配置已加密保存',
-  );
-  await untilRead(bodyText, (text) => text.includes('已配置，未启用'), '视觉模型已配置但未启用状态');
-  const savedKeyDraft = await page.locator('input[aria-label="视觉模型 API Key"]').inputValue();
-  check(savedKeyDraft === '', '视觉模型 API Key 输入框保存后清空，不回显明文');
-
-  await page.getByRole('button', { name: '测试视觉连接' }).click();
-  const visionTested = await untilRead(
-    () => call('ai.settings'),
-    (s) => s.visionLastTest?.ok === true,
-    '视觉连接测试',
-    15000,
-    200,
-  );
-  check(visionTested.visionLastTest?.ok === true, '视觉连接测试成功');
-  await page.getByRole('checkbox', { name: /启用视觉模型/ }).check();
+  await page
+    .getByRole('checkbox', { name: '允许 AI 理解截图' })
+    .waitFor({ state: 'visible', timeout: 10000 });
+  check((await bodyText()).includes('内置 AI 服务'), 'AI 助手页展示内置 AI 服务状态');
+  await page.getByRole('checkbox', { name: '允许 AI 理解截图' }).check();
   const visionEnabled = await untilRead(
     () => call('ai.settings'),
     (s) => s.visionEnabled === true,
-    '视觉模型开启',
+    '截图理解开启',
     10000,
     200,
   );
-  check(visionEnabled.visionEnabled === true, '视觉模型需显式开启后才用于图文核对');
-  await untilRead(bodyText, (text) => text.includes('视觉模型已启用'), '视觉模型已启用状态');
-  const handshake = mock.requests.find((r) => r.kind === 'handshake' && r.hasImage);
+  check(visionEnabled.visionEnabled === true, '截图理解需显式开启后才用于图文核对');
+  await page.getByRole('button', { name: '测试内置服务' }).click();
+  const tested = await untilRead(
+    () => call('ai.settings'),
+    (s) => s.lastTest?.ok === true,
+    '内置服务连接测试',
+    15000,
+    200,
+  );
+  check(tested.lastTest?.ok === true, '测试内置服务连接成功');
+  const handshake = mock.requests.find((r) => r.kind === 'handshake');
   check(
     Boolean(handshake) &&
-      handshake.model === 'mock-vl' &&
-      handshake.imageCount === 1 &&
-      handshake.auth === 'present',
-    '视觉握手请求携带鉴权与 1×1 测试图（非用户截图）',
+      handshake.model === 'mock-text' &&
+      handshake.auth === 'present' &&
+      handshake.imageCount === 0,
+    '握手请求使用内置文本模型与中转鉴权，且不发送截图',
   );
   await shot('review-00-ai-settings-vision.png');
 
@@ -432,8 +424,7 @@ try {
   const before = JSON.stringify(snapshot(beforeDetail));
 
   phase('整篇教程文字检查：未同意发截图时不发送图片，图文项明确跳过');
-  await page.locator('[data-testid="open-ai-review"]').click();
-  await page.locator('[data-testid="ai-review-dialog"]').waitFor({ state: 'visible', timeout: 8000 });
+  await openReviewDialog();
   const allowBox = page.locator('[data-testid="ai-review-allow-images"]');
   check(
     (await allowBox.isEnabled()) && !(await allowBox.isChecked()),
@@ -517,8 +508,7 @@ try {
     '选中第 1 步',
   );
   const visionBefore = mock.requests.length;
-  await page.locator('[data-testid="open-ai-review"]').click();
-  await page.locator('[data-testid="ai-review-dialog"]').waitFor({ state: 'visible', timeout: 8000 });
+  await openReviewDialog();
   check(!(await allowBox.isChecked()), '重新打开弹窗后截图授权恢复为未勾选');
   await page.getByRole('button', { name: '仅当前步骤' }).click();
   const scopePressed = await page.getByRole('button', { name: '仅当前步骤' }).getAttribute('aria-pressed');
@@ -586,20 +576,25 @@ try {
   await call('ai.updateSettings', { enabled: false });
   await page.reload();
   await untilRead(
-    () => page.locator('[data-testid="open-ai-review"]').count(),
+    () => page.locator('[data-testid="open-ai-inspect"]').count(),
     (count) => count === 1,
     '重新加载编辑器',
     15000,
   );
   const reqBeforeUnavailable = mock.requests.length;
-  await page.locator('[data-testid="open-ai-review"]').click();
-  await page.locator('[data-testid="ai-review-unavailable"]').waitFor({ state: 'visible', timeout: 5000 });
-  const unavailableText = await page.locator('[data-testid="ai-review-unavailable"]').innerText();
+  await page.locator('[data-testid="open-ai-inspect"]').click();
+  const hub = page.locator('[data-testid="ai-hub-inspect"]');
+  await hub.waitFor({ state: 'visible', timeout: 5000 });
+  const unavailableText = await hub.innerText();
   check(
-    unavailableText.includes('当前无法检查') && unavailableText.includes('已被关闭'),
-    'AI 关闭时弹窗明确说明当前无法检查及原因',
+    unavailableText.includes('AI 服务已被关闭') && unavailableText.includes('AI 助手'),
+    'AI 关闭时入口明确说明不可用及原因',
   );
-  check(await page.locator('[data-testid="ai-review-run"]').isDisabled(), 'AI 不可用时开始检查按钮禁用');
+  check(
+    (await page.locator('[data-testid="hub-review"]').isDisabled()) &&
+      (await page.locator('[data-testid="hub-organize"]').isDisabled()),
+    'AI 不可用时检查与整理选项禁用',
+  );
   check(mock.requests.length === reqBeforeUnavailable, 'AI 不可用时没有发出任何模型请求');
   await sleep(450);
   await shot('review-03-unavailable.png');

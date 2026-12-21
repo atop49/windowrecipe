@@ -253,8 +253,12 @@ try {
   const port = await listen(server);
   const mockBase = `http://127.0.0.1:${port}/v1`;
   console.log(`mock AI 服务：${mockBase}`);
+  env.WR_BUILTIN_AI_URL = mockBase;
+  env.WR_BUILTIN_AI_TOKEN = 'wr-local-e2e-token';
+  env.WR_BUILTIN_AI_MODEL = 'mock-model';
+  env.WR_BUILTIN_AI_VISION_MODEL = 'mock-vl';
 
-  phase('启动应用并配置隔离的 AI 设置');
+  phase('启动应用并检查内置 AI 服务');
   app = await electron.launch({
     executablePath: packagedExe || electronPath,
     args: packagedExe ? [] : [root],
@@ -269,22 +273,24 @@ try {
   });
   await untilRead(bodyText, (text) => text.includes('教程库'), '教程库页面');
   const configured = await call('ai.updateSettings', {
-    baseUrl: mockBase,
-    model: 'mock-model',
-    apiKey: 'sk-local-e2e-key',
     enabled: true,
     autoDraft: true,
     sendWindowTitle: false,
   });
   check(
-    configured.hasKey && configured.enabled && configured.autoDraft && configured.baseUrl === mockBase,
-    'AI 设置保存成功（Key 不回显）',
+    configured.ready &&
+      configured.enabled &&
+      configured.autoDraft &&
+      configured.baseUrl === mockBase &&
+      configured.model === 'mock-model' &&
+      configured.hasKey,
+    '内置 AI 服务就绪，偏好开关保存成功',
   );
   const tested = await call('ai.testConnection');
   check(tested.lastTest?.ok === true, '连接测试成功（mock OpenAI 兼容接口）');
   check(
     mock.requests.some((item) => item.auth === 'present' && item.model === 'mock-model'),
-    'mock 收到带鉴权的模型请求',
+    'mock 收到带中转鉴权的内置模型请求',
   );
 
   // ---------- A. 失败回退 + 手工重试成功 ----------
@@ -336,12 +342,10 @@ try {
 
   mock.mode = 'ok';
   mock.delayMs = 120;
-  const generateButton = page.locator('button', { hasText: '生成 AI 初稿' }).first();
-  check(
-    (await generateButton.count()) > 0 && (await generateButton.isEnabled()),
-    '失败后仍可手工重试 AI 初稿',
-  );
-  await generateButton.click();
+  const writeEntry = page.locator('[data-testid="open-ai-write"]');
+  check((await writeEntry.count()) > 0 && (await writeEntry.isEnabled()), '失败后仍可手工重试 AI 初稿');
+  await writeEntry.click();
+  await page.locator('[data-testid="hub-quick-draft"]').click();
   const retried = await untilRead(
     async () => {
       const detail = await getDetail(idA);

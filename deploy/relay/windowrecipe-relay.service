@@ -1,0 +1,28 @@
+[Unit]
+Description=WindowRecipe AI Relay (DeepSeek proxy)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+EnvironmentFile=/etc/windowrecipe-relay.env
+ExecStart=/usr/bin/python3 /opt/windowrecipe-relay/relay.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+LimitNOFILE=256
+
+[Install]
+WantedBy=multi-user.target

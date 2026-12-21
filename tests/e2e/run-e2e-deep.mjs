@@ -244,6 +244,10 @@ try {
   const port = await listen(server);
   const baseUrl = `http://127.0.0.1:${port}/v1`;
   console.log(`mock AI 服务：${baseUrl}`);
+  env.WR_BUILTIN_AI_URL = baseUrl;
+  env.WR_BUILTIN_AI_TOKEN = 'wr-local-e2e-token';
+  env.WR_BUILTIN_AI_MODEL = 'mock-text';
+  env.WR_BUILTIN_AI_VISION_MODEL = 'mock-vl';
   app = await electron.launch({
     executablePath: packagedExe || electronPath,
     args: packagedExe ? [] : [root],
@@ -257,22 +261,21 @@ try {
     if (message.type() === 'error') errors.push(`CONSOLE: ${message.text()}`);
   });
 
-  phase('准备教程与深度成稿配置');
+  phase('准备教程与内置深度成稿配置');
   await until(bodyText, (text) => text.includes('教程库'), '教程库页面');
   const settings = await call('ai.updateSettings', {
-    baseUrl,
-    model: 'mock-text',
-    apiKey: 'sk-e2e-text',
     enabled: true,
     autoDraft: false,
-    visionBaseUrl: baseUrl,
-    visionModel: 'mock-vl',
-    visionApiKey: 'sk-e2e-vision',
     visionEnabled: true,
   });
   check(
-    settings.enabled && settings.hasKey && settings.visionEnabled,
-    '文本与视觉模型配置保存成功（Key 仅返回 hasKey）',
+    settings.ready &&
+      settings.enabled &&
+      settings.hasKey &&
+      settings.visionEnabled &&
+      settings.baseUrl === baseUrl &&
+      settings.visionModel === 'mock-vl',
+    '内置文本与视觉模型就绪，截图理解开关保存成功',
   );
   await call('samples.load');
   const list = await call('tutorials.list', { view: 'library', filter: 'all', query: '' });
@@ -284,11 +287,15 @@ try {
 
   await page.goto(`${page.url().split('#')[0]}#/editor/${id}`);
   await until(
-    () => page.locator('[data-testid="open-ai-deep-draft"]').count(),
+    () => page.locator('[data-testid="open-ai-write"]').count(),
     (count) => count === 1,
-    '编辑器页面（含 AI 深度成稿入口）',
+    '编辑器页面（含 AI 成稿入口）',
   );
-  await page.locator('[data-testid="open-ai-deep-draft"]').click();
+  await page.locator('[data-testid="open-ai-write"]').click();
+  await page.locator('[data-testid="ai-hub-write"]').waitFor({ state: 'visible', timeout: 8000 });
+  await sleep(250);
+  await shot('deep-00-ai-hub.png');
+  await page.locator('[data-testid="hub-deep-draft"]').click();
   await page.locator('[data-testid="ai-deep-dialog"]').waitFor({ state: 'visible' });
   check(
     (await page.locator('[data-testid="ai-deep-allow-images"]').isChecked()) === false,

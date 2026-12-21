@@ -1,21 +1,17 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Bot,
   CheckCircle2,
-  Eraser,
   HardDrive,
   Info,
-  KeyRound,
   Keyboard,
   Pause,
   Play,
   RefreshCw,
   RotateCcw,
-  Save,
   ShieldCheck,
   Sparkles,
   Square,
-  Trash2,
 } from 'lucide-react';
 import type { HotkeyAction } from '@shared/constants';
 import type { AiRunRecord, AiSettingsPatch, AiSettingsView, AppInfo, HotkeysView } from '@shared/types';
@@ -68,11 +64,7 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
   const [ai, setAi] = useState<AiSettingsView | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiBusy, setAiBusy] = useState<string | null>(null);
-  const [aiForm, setAiForm] = useState({ baseUrl: '', model: '', apiKey: '' });
-  const [visionForm, setVisionForm] = useState({ baseUrl: '', model: '', apiKey: '' });
   const [aiRuns, setAiRuns] = useState<AiRunRecord[] | null>(null);
-  const [confirmClearKey, setConfirmClearKey] = useState(false);
-  const [confirmClearVisionKey, setConfirmClearVisionKey] = useState(false);
 
   const applyView = (next: HotkeysView): void => {
     setView(next);
@@ -131,18 +123,8 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
     };
   }, []);
 
-  const applyAiView = (next: AiSettingsView, keepKeyDraft = false): void => {
+  const applyAiView = (next: AiSettingsView): void => {
     setAi(next);
-    setAiForm((current) => ({
-      baseUrl: next.baseUrl,
-      model: next.model,
-      apiKey: keepKeyDraft ? current.apiKey : '',
-    }));
-    setVisionForm((current) => ({
-      baseUrl: next.visionBaseUrl,
-      model: next.visionModel,
-      apiKey: keepKeyDraft ? current.apiKey : '',
-    }));
   };
 
   const refreshRuns = async (): Promise<void> => {
@@ -153,40 +135,6 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
     }
   };
 
-  const saveAiForm = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault();
-    if (aiBusy) return;
-    const baseUrl = aiForm.baseUrl.trim();
-    const model = aiForm.model.trim();
-    if (!baseUrl) {
-      setAiError('接口地址（Base URL）不能为空，例如 https://api.deepseek.com。');
-      return;
-    }
-    if (!model) {
-      setAiError('模型名称不能为空。');
-      return;
-    }
-    setAiBusy('save');
-    setAiError(null);
-    setNotice(null);
-    try {
-      const patch: AiSettingsPatch = { baseUrl, model };
-      if (aiForm.apiKey.trim()) patch.apiKey = aiForm.apiKey.trim();
-      const next = await unwrap(api.ai.updateSettings(patch));
-      applyAiView(next);
-      setNotice({
-        tone: 'success',
-        text: next.hasKey
-          ? 'AI 设置已保存。API Key 已由系统安全存储加密保存，界面不会回显明文。'
-          : '接口地址与模型已保存；尚未配置 API Key，AI 初稿暂不可用，本地模板仍然有效。',
-      });
-    } catch (err) {
-      setAiError(errorText(err, '保存 AI 设置失败。'));
-    } finally {
-      setAiBusy(null);
-    }
-  };
-
   const patchAi = async (patch: AiSettingsPatch, okMessage: string): Promise<void> => {
     if (aiBusy) return;
     setAiBusy('toggle');
@@ -194,7 +142,7 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
     setNotice(null);
     try {
       const next = await unwrap(api.ai.updateSettings(patch));
-      applyAiView(next, true);
+      applyAiView(next);
       setNotice({ tone: 'success', text: okMessage });
     } catch (err) {
       setAiError(errorText(err, '更新 AI 设置失败。'));
@@ -210,103 +158,16 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
     setNotice(null);
     try {
       const next = await unwrap(api.ai.testConnection());
-      applyAiView(next, true);
+      applyAiView(next);
       if (next.lastTest) {
         setNotice({
           tone: next.lastTest.ok ? 'success' : 'warn',
           text: next.lastTest.message,
         });
       }
+      await refreshRuns();
     } catch (err) {
       setAiError(errorText(err, '连接测试失败。'));
-    } finally {
-      setAiBusy(null);
-    }
-  };
-
-  const clearAiKey = async (): Promise<void> => {
-    if (aiBusy) return;
-    setAiBusy('clear');
-    setAiError(null);
-    setNotice(null);
-    try {
-      const next = await unwrap(api.ai.updateSettings({ clearKey: true }));
-      applyAiView(next);
-      setConfirmClearKey(false);
-      setNotice({
-        tone: 'info',
-        text: 'API Key 已清除。需要重新填写 Key 才能生成 AI 初稿；本地模板不受影响。',
-      });
-    } catch (err) {
-      setAiError(errorText(err, '清除 API Key 失败。'));
-    } finally {
-      setAiBusy(null);
-    }
-  };
-
-  const saveVisionForm = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault();
-    if (aiBusy) return;
-    const visionBaseUrl = visionForm.baseUrl.trim();
-    const visionModel = visionForm.model.trim();
-    if (!visionBaseUrl || !visionModel) {
-      setAiError('保存视觉模型需要同时填写 Base URL 与模型名称。');
-      return;
-    }
-    setAiBusy('save-vision');
-    setAiError(null);
-    setNotice(null);
-    try {
-      const patch: AiSettingsPatch = { visionBaseUrl, visionModel };
-      if (visionForm.apiKey.trim()) patch.visionApiKey = visionForm.apiKey.trim();
-      const next = await unwrap(api.ai.updateSettings(patch));
-      applyAiView(next);
-      setNotice({
-        tone: 'success',
-        text: next.hasVisionKey
-          ? '视觉模型已保存；只有你在“AI 帮检查”中勾选允许发送截图后，才会把当前范围的截图发给视觉模型。'
-          : '视觉模型地址与名称已保存；尚未配置 API Key，图文一致性检查暂不可用。',
-      });
-    } catch (err) {
-      setAiError(errorText(err, '保存视觉模型设置失败。'));
-    } finally {
-      setAiBusy(null);
-    }
-  };
-
-  const testVisionConnection = async (): Promise<void> => {
-    if (aiBusy) return;
-    setAiBusy('test-vision');
-    setAiError(null);
-    setNotice(null);
-    try {
-      const next = await unwrap(api.ai.testVisionConnection());
-      applyAiView(next, true);
-      if (next.visionLastTest) {
-        setNotice({
-          tone: next.visionLastTest.ok ? 'success' : 'warn',
-          text: next.visionLastTest.message,
-        });
-      }
-    } catch (err) {
-      setAiError(errorText(err, '视觉连接测试失败。'));
-    } finally {
-      setAiBusy(null);
-    }
-  };
-
-  const clearVisionKey = async (): Promise<void> => {
-    if (aiBusy) return;
-    setAiBusy('clear-vision');
-    setAiError(null);
-    setNotice(null);
-    try {
-      const next = await unwrap(api.ai.updateSettings({ clearVisionKey: true }));
-      applyAiView(next);
-      setConfirmClearVisionKey(false);
-      setNotice({ tone: 'info', text: '视觉模型 API Key 已清除；图文一致性检查将提示未配置视觉模型。' });
-    } catch (err) {
-      setAiError(errorText(err, '清除视觉模型 API Key 失败。'));
     } finally {
       setAiBusy(null);
     }
@@ -521,8 +382,10 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
                 数据与隐私
               </h3>
               <p>
-                截图、教程数据库与记录都保存在本机；只有你在“AI
-                帮检查”中显式勾选授权且配置了视觉模型时，才会把检查范围内的步骤截图（已烘焙标注/马赛克）发送给视觉模型。修改快捷键不会被记录成步骤，录制控制条也不会出现在截图中。
+                截图、教程数据库与记录都保存在本机；只有你在“AI 检查整理”或“AI
+                成稿”中显式勾选授权且开启了“允许 AI
+                理解截图”时，才会把相应范围的截图（已烘焙标注/马赛克）发送给
+                AI。修改快捷键不会被记录成步骤，录制控制条也不会出现在截图中。
               </p>
               {info ? (
                 <>
@@ -544,13 +407,14 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
             <div className="card ai-card">
               <div className="card-head">
                 <div>
-                  <h2>AI 助手与 API Key</h2>
+                  <h2>内置 AI 服务</h2>
                   <p>
-                    兼容 OpenAI Chat Completions 的接口。填写后点击“保存设置”；Key 只写入主进程，不会回显。
+                    WindowRecipe 已内置 AI 服务，无需填写接口地址、模型名或 API
+                    Key。模型凭据只保存在服务端，客户端不包含厂商密钥。
                   </p>
                 </div>
-                <span className={`ai-status-pill ${ai?.hasKey && ai?.enabled ? 'on' : 'off'}`}>
-                  {ai?.hasKey ? (ai.enabled ? '已配置 · 已启用' : '已配置 · 已关闭') : '未配置 Key'}
+                <span className={`ai-status-pill ${ai?.ready && ai?.enabled ? 'on' : 'off'}`}>
+                  {!ai ? '读取中' : !ai.ready ? '未内置' : ai.enabled ? '内置 · 已启用' : '内置 · 已关闭'}
                 </span>
               </div>
               {!ai ? (
@@ -558,141 +422,30 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
                   <LoadingBlock label="正在读取 AI 设置…" />
                 )
               ) : (
-                <form className="ai-form" onSubmit={(event) => void saveAiForm(event)}>
-                  {!ai.keyAvailable ? (
-                    <div className="inline-warning">
-                      <Info size={16} aria-hidden="true" />
-                      当前系统暂不支持安全存储（safeStorage），无法保存或读取 API Key。AI
-                      初稿不可用，本地模板与编辑功能不受影响。
+                <div className="ai-form">
+                  <div className={`ai-service-summary ${ai.ready ? 'ready' : 'unavailable'}`} role="status">
+                    {ai.ready ? (
+                      <CheckCircle2 size={18} aria-hidden="true" />
+                    ) : (
+                      <Info size={18} aria-hidden="true" />
+                    )}
+                    <div>
+                      <strong>{ai.ready ? `${ai.serviceName} 已就绪` : '内置 AI 服务当前不可用'}</strong>
+                      <small>
+                        {ai.ready
+                          ? `当前模型：${ai.model}。AI 不可用、超时或断网时会自动回退本地模板，不影响编辑、确认与导出。`
+                          : (ai.reason ?? '请改用本地模板继续编辑。')}
+                      </small>
                     </div>
-                  ) : null}
-                  <div className="ai-two-col">
-                    <label className="field">
-                      <span>接口地址 Base URL</span>
-                      <input
-                        value={aiForm.baseUrl}
-                        aria-label="AI 接口地址"
-                        placeholder="https://api.deepseek.com"
-                        spellCheck={false}
-                        disabled={aiBusy !== null}
-                        onChange={(event) =>
-                          setAiForm((current) => ({ ...current, baseUrl: event.target.value }))
-                        }
-                      />
-                      <small>只填写到域名或版本前缀，程序会自动拼上 /chat/completions。</small>
-                    </label>
-                    <label className="field">
-                      <span>模型名称</span>
-                      <input
-                        value={aiForm.model}
-                        aria-label="AI 模型名称"
-                        placeholder="deepseek-chat"
-                        spellCheck={false}
-                        disabled={aiBusy !== null}
-                        onChange={(event) =>
-                          setAiForm((current) => ({ ...current, model: event.target.value }))
-                        }
-                      />
-                      <small>需支持 Chat Completions 与 JSON 输出。</small>
-                    </label>
                   </div>
-                  <label className="field">
-                    <span className="ai-key-label">
-                      <KeyRound size={13} aria-hidden="true" />
-                      API Key
-                      <em className={`key-state ${ai.hasKey ? 'saved' : ''}`}>
-                        {ai.hasKey ? '已保存（加密）' : '未配置'}
-                      </em>
-                    </span>
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      name="windowrecipe-ai-key"
-                      aria-label="AI API Key"
-                      value={aiForm.apiKey}
-                      placeholder={
-                        ai.hasKey ? '已保存。留空表示不修改；输入新 Key 可替换' : '粘贴 API Key（只写不回显）'
-                      }
-                      disabled={aiBusy !== null || !ai.keyAvailable}
-                      onChange={(event) =>
-                        setAiForm((current) => ({ ...current, apiKey: event.target.value }))
-                      }
-                    />
-                    <small>
-                      保存后输入框立即清空；设置接口只返回 hasKey，不返回 Key 内容。Key 仅由主进程在调用 AI
-                      时解密。
-                    </small>
-                  </label>
-                  <div className="ai-form-actions">
-                    <button type="submit" className="btn primary small" disabled={aiBusy !== null}>
-                      {aiBusy === 'save' ? <Spinner size={14} /> : <Save size={14} aria-hidden="true" />}
-                      保存设置
-                    </button>
-                    <button
-                      type="button"
-                      className="btn ghost small"
-                      disabled={aiBusy !== null || !ai.hasKey}
-                      onClick={() => void testAiConnection()}
-                    >
-                      {aiBusy === 'test' ? <Spinner size={14} /> : <RefreshCw size={14} aria-hidden="true" />}
-                      测试连接
-                    </button>
-                    {ai.hasKey ? (
-                      confirmClearKey ? (
-                        <>
-                          <button
-                            type="button"
-                            className="btn danger small"
-                            disabled={aiBusy !== null}
-                            onClick={() => void clearAiKey()}
-                          >
-                            <Trash2 size={14} aria-hidden="true" />
-                            确认清除 Key
-                          </button>
-                          <button
-                            type="button"
-                            className="btn ghost small"
-                            disabled={aiBusy !== null}
-                            onClick={() => setConfirmClearKey(false)}
-                          >
-                            取消
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn danger-ghost small"
-                          disabled={aiBusy !== null}
-                          onClick={() => setConfirmClearKey(true)}
-                        >
-                          <Eraser size={14} aria-hidden="true" />
-                          清除 Key
-                        </button>
-                      )
-                    ) : null}
-                  </div>
-                  {ai.lastTest ? (
-                    <div className={`ai-test-result ${ai.lastTest.ok ? 'ok' : 'bad'}`} role="status">
-                      {ai.lastTest.ok ? (
-                        <CheckCircle2 size={15} aria-hidden="true" />
-                      ) : (
-                        <Info size={15} aria-hidden="true" />
-                      )}
-                      <span>{ai.lastTest.message}</span>
-                      <span className="muted small">{formatWhen(ai.lastTest.at)}</span>
-                    </div>
-                  ) : (
-                    <p className="muted small">
-                      保存 Key 后可点击“测试连接”；测试只发送一句握手文本，不包含教程内容。
-                    </p>
-                  )}
 
                   <div className="ai-toggles" role="group" aria-label="AI 开关">
                     <label className="ai-toggle">
                       <input
                         type="checkbox"
+                        aria-label="启用 AI 助手"
                         checked={ai.enabled}
-                        disabled={aiBusy !== null}
+                        disabled={aiBusy !== null || !ai.ready}
                         onChange={(event) =>
                           void patchAi(
                             { enabled: event.target.checked },
@@ -710,30 +463,55 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
                     <label className="ai-toggle">
                       <input
                         type="checkbox"
+                        aria-label="录制结束后自动生成 AI 初稿"
                         checked={ai.autoDraft}
-                        disabled={aiBusy !== null || !ai.enabled}
+                        disabled={aiBusy !== null || !ai.enabled || !ai.ready}
                         onChange={(event) =>
                           void patchAi(
                             { autoDraft: event.target.checked },
                             event.target.checked
                               ? '停止录制后将自动在后台生成 AI 初稿。'
-                              : '停止录制后不再自动生成，可在编辑器里手动点击“生成 AI 初稿”。',
+                              : '停止录制后不再自动生成，可在编辑器里点击“AI 成稿”。',
                           )
                         }
                       />
                       <span>
                         <strong>录制结束后自动生成 AI 初稿</strong>
                         <small>
-                          编辑器会立即打开并显示本地模板；AI 在后台运行，不阻塞编辑。需要先保存 API Key 并启用
-                          AI。
+                          编辑器会立即打开并显示本地模板；AI
+                          在后台运行，不阻塞编辑。也可以稍后在编辑器里手动点击“AI 成稿”。
                         </small>
                       </span>
                     </label>
                     <label className="ai-toggle">
                       <input
                         type="checkbox"
+                        aria-label="允许 AI 理解截图"
+                        checked={ai.visionEnabled}
+                        disabled={aiBusy !== null || !ai.ready}
+                        onChange={(event) =>
+                          void patchAi(
+                            { visionEnabled: event.target.checked },
+                            event.target.checked
+                              ? '已允许 AI 理解截图：在“AI 成稿”或“AI 检查整理”中逐次勾选并确认后，才会发送相应范围的截图。'
+                              : '已关闭截图理解：AI 只会使用文字，不会发送任何截图。',
+                          )
+                        }
+                      />
+                      <span>
+                        <strong>允许 AI 理解截图</strong>
+                        <small>
+                          默认关闭。开启后，仍需在“AI 成稿”或“AI
+                          检查整理”里逐次勾选同意，才会发送相应范围的截图（已烘焙标注与马赛克）；不勾选时只使用文字。
+                        </small>
+                      </span>
+                    </label>
+                    <label className="ai-toggle">
+                      <input
+                        type="checkbox"
+                        aria-label="向 AI 发送窗口标题"
                         checked={ai.sendWindowTitle}
-                        disabled={aiBusy !== null}
+                        disabled={aiBusy !== null || !ai.ready}
                         onChange={(event) =>
                           void patchAi(
                             { sendWindowTitle: event.target.checked },
@@ -749,190 +527,35 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
                       </span>
                     </label>
                   </div>
-                </form>
-              )}
-            </div>
 
-            <div className="card ai-card">
-              <div className="card-head">
-                <div>
-                  <h2>视觉模型（用于图文检查与深度成稿）</h2>
-                  <p>
-                    必须支持图像输入的 OpenAI 兼容模型（如 gpt-4o、qwen-vl-plus、glm-4v 等同类模型）。 用于“AI
-                    帮检查”的图文核对与“AI 深度成稿”的截图观察；每次使用前都需单独勾选同意。
-                  </p>
-                </div>
-                <span
-                  className={`ai-status-pill ${
-                    ai?.visionEnabled && ai?.hasVisionKey && ai?.visionBaseUrl && ai?.visionModel
-                      ? 'on'
-                      : 'off'
-                  }`}
-                >
-                  {ai?.visionEnabled && ai?.hasVisionKey && ai?.visionBaseUrl && ai?.visionModel
-                    ? '视觉模型已启用'
-                    : ai?.hasVisionKey && ai?.visionBaseUrl && ai?.visionModel
-                      ? '已配置，未启用'
-                      : '视觉模型未配置'}
-                </span>
-              </div>
-              {ai ? (
-                <form className="ai-form" onSubmit={(event) => void saveVisionForm(event)}>
-                  <label className="ai-toggle">
-                    <input
-                      type="checkbox"
-                      checked={ai.visionEnabled}
-                      disabled={aiBusy !== null}
-                      onChange={(event) =>
-                        void patchAi(
-                          { visionEnabled: event.target.checked },
-                          event.target.checked
-                            ? '视觉模型已启用：AI 帮检查与 AI 深度成稿在每次勾选同意后，可发送相应范围的截图。'
-                            : '视觉模型已关闭：AI 帮检查与深度成稿只使用文字，不会发送任何截图。',
-                        )
-                      }
-                    />
-                    <span>
-                      <strong>启用视觉模型（用于图文检查与深度成稿）</strong>
-                      <small>
-                        默认关闭。开启后，“AI 帮检查”与“AI
-                        深度成稿”仍需每次勾选同意，才会发送当前范围的截图；关闭时只使用文字，并明确显示“未进行图文核对”。
-                      </small>
-                    </span>
-                  </label>
-                  <div className="ai-two-col">
-                    <label className="field">
-                      <span>视觉模型 Base URL</span>
-                      <input
-                        value={visionForm.baseUrl}
-                        aria-label="视觉模型 Base URL"
-                        placeholder="例如 https://api.openai.com/v1"
-                        spellCheck={false}
-                        disabled={aiBusy !== null}
-                        onChange={(event) =>
-                          setVisionForm((current) => ({ ...current, baseUrl: event.target.value }))
-                        }
-                      />
-                      <small>与文本模型可以不同；程序会自动拼上 /chat/completions。</small>
-                    </label>
-                    <label className="field">
-                      <span>视觉模型名称</span>
-                      <input
-                        value={visionForm.model}
-                        aria-label="视觉模型名称"
-                        placeholder="例如 gpt-4o / qwen-vl-plus"
-                        spellCheck={false}
-                        disabled={aiBusy !== null}
-                        onChange={(event) =>
-                          setVisionForm((current) => ({ ...current, model: event.target.value }))
-                        }
-                      />
-                      <small>需要支持 image_url 图像输入与 JSON 输出。</small>
-                    </label>
-                  </div>
-                  <label className="field">
-                    <span className="ai-key-label">
-                      <KeyRound size={13} aria-hidden="true" />
-                      视觉模型 API Key
-                      <em className={`key-state ${ai.hasVisionKey ? 'saved' : ''}`}>
-                        {ai.hasVisionKey ? '已保存（加密）' : '未配置'}
-                      </em>
-                    </span>
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      name="windowrecipe-vision-key"
-                      aria-label="视觉模型 API Key"
-                      value={visionForm.apiKey}
-                      placeholder={
-                        ai.hasVisionKey
-                          ? '已保存。留空表示不修改；输入新 Key 可替换'
-                          : '粘贴视觉模型 API Key（只写不回显）'
-                      }
-                      disabled={aiBusy !== null || !ai.visionKeyAvailable}
-                      onChange={(event) =>
-                        setVisionForm((current) => ({ ...current, apiKey: event.target.value }))
-                      }
-                    />
-                    <small>
-                      与文本模型 Key 分开加密保存。未配置时，AI
-                      帮检查仍会完成文字检查，但会明确显示“未进行图文核对”。
-                    </small>
-                  </label>
                   <div className="ai-form-actions">
-                    <button type="submit" className="btn primary small" disabled={aiBusy !== null}>
-                      {aiBusy === 'save-vision' ? (
-                        <Spinner size={14} />
-                      ) : (
-                        <Save size={14} aria-hidden="true" />
-                      )}
-                      保存视觉模型
-                    </button>
                     <button
                       type="button"
                       className="btn ghost small"
-                      disabled={aiBusy !== null || !ai.hasVisionKey || !ai.visionBaseUrl || !ai.visionModel}
-                      onClick={() => void testVisionConnection()}
+                      disabled={aiBusy !== null || !ai.ready}
+                      onClick={() => void testAiConnection()}
                     >
-                      {aiBusy === 'test-vision' ? (
-                        <Spinner size={14} />
-                      ) : (
-                        <RefreshCw size={14} aria-hidden="true" />
-                      )}
-                      测试视觉连接
+                      {aiBusy === 'test' ? <Spinner size={14} /> : <RefreshCw size={14} aria-hidden="true" />}
+                      测试内置服务
                     </button>
-                    {ai.hasVisionKey ? (
-                      confirmClearVisionKey ? (
-                        <>
-                          <button
-                            type="button"
-                            className="btn danger small"
-                            disabled={aiBusy !== null}
-                            onClick={() => void clearVisionKey()}
-                          >
-                            <Trash2 size={14} aria-hidden="true" />
-                            确认清除视觉 Key
-                          </button>
-                          <button
-                            type="button"
-                            className="btn ghost small"
-                            disabled={aiBusy !== null}
-                            onClick={() => setConfirmClearVisionKey(false)}
-                          >
-                            取消
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn danger-ghost small"
-                          disabled={aiBusy !== null}
-                          onClick={() => setConfirmClearVisionKey(true)}
-                        >
-                          <Eraser size={14} aria-hidden="true" />
-                          清除视觉 Key
-                        </button>
-                      )
-                    ) : null}
+                    <span className="muted small">仅发送一句握手文本，不包含教程内容、截图或个人信息。</span>
                   </div>
-                  {ai.visionLastTest ? (
-                    <div className={`ai-test-result ${ai.visionLastTest.ok ? 'ok' : 'bad'}`} role="status">
-                      {ai.visionLastTest.ok ? (
+                  {ai.lastTest ? (
+                    <div className={`ai-test-result ${ai.lastTest.ok ? 'ok' : 'bad'}`} role="status">
+                      {ai.lastTest.ok ? (
                         <CheckCircle2 size={15} aria-hidden="true" />
                       ) : (
                         <Info size={15} aria-hidden="true" />
                       )}
-                      <span>{ai.visionLastTest.message}</span>
-                      <span className="muted small">{formatWhen(ai.visionLastTest.at)}</span>
+                      <span>{ai.lastTest.message}</span>
+                      <span className="muted small">{formatWhen(ai.lastTest.at)}</span>
                     </div>
                   ) : (
                     <p className="muted small">
-                      保存视觉 Key 后可测试连接。连接测试只发送一张 1×1 测试图，不包含任何教程截图。
+                      点击“测试内置服务”可检查当前网络下 AI 是否可用；不可用时仍可完全离线编辑。
                     </p>
                   )}
-                </form>
-              ) : aiError ? null : (
-                <LoadingBlock label="正在读取视觉模型设置…" />
+                </div>
               )}
             </div>
 
@@ -940,9 +563,7 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
               <div className="card-head">
                 <div>
                   <h2>AI 运行记录</h2>
-                  <p>
-                    最近 20 次 AI 任务。记录只保留模型、统计与错误码，不保存 API Key、提示词原文或用户正文。
-                  </p>
+                  <p>最近 20 次 AI 任务。记录只保留模型、统计与错误码，不保存密钥、提示词原文或用户正文。</p>
                 </div>
                 <button
                   type="button"
@@ -958,7 +579,7 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
                 <p className="muted small">正在读取运行记录…</p>
               ) : aiRuns.length === 0 ? (
                 <p className="muted small">
-                  还没有 AI 运行记录。配置 Key 并启用后，录制结束或点击“生成 AI 初稿”会在这里留下记录。
+                  还没有 AI 运行记录。使用“AI 成稿”“AI 检查整理”或录制自动初稿后，会在这里留下记录。
                 </p>
               ) : (
                 <div className="ai-runs-table-wrap">
@@ -1006,14 +627,15 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
                 隐私边界
               </h3>
               <p>
-                初稿生成只发送去标识化的事件摘要与当前步骤文字，<strong>不发送截图</strong>。 只有在编辑器“AI
-                帮检查”或“AI
-                深度成稿”中显式勾选允许发送截图、且配置并启用了视觉模型时，才会把相应范围的步骤截图（经标注/马赛克烘焙后）发送给视觉模型用于图文一致性核对或截图观察；未勾选或未配置时绝不发送图片。
-                窗口标题默认不发送，可在左侧开关；请求不包含其他教程内容、历史对话、本地路径或 API Key。
+                初稿生成只发送去标识化的事件摘要与当前步骤文字，<strong>默认不发送截图</strong>。只有在“AI
+                成稿”或“AI 检查整理”里显式勾选允许发送截图、且已在 AI 助手中开启“允许 AI
+                理解截图”时，才会把相应范围的步骤截图（经标注/马赛克烘焙后）发送给 AI
+                用于截图观察或图文核对；未勾选或未开启时绝不发送图片。
+                窗口标题默认不发送，可在左侧开关；请求不包含其他教程内容、历史对话或本地路径。
               </p>
               <p>
-                API Key 由系统安全存储加密后保存在本机，仅主进程在调用模型时解密；界面、日志与 AI
-                运行记录都不包含 Key 或原始提示词。
+                AI 请求经 WindowRecipe 内置 AI 中转服务转发，模型厂商的 API Key
+                只保存在服务端，客户端不保存、不展示；界面、日志与 AI 运行记录都不包含密钥或原始提示词。
               </p>
             </div>
             <div className="card side-card">
@@ -1027,7 +649,7 @@ export function SettingsPage({ mode = 'settings' }: { mode?: 'settings' | 'ai' }
               </p>
               <p>
                 AI
-                批量改写只作用于仍为草稿、未被人工编辑过的纯文本步骤；人工编辑、已确认步骤与富文本格式都会被跳过。唯一会替换人工内容的入口是编辑器里显式二次确认的“重新生成本步”，旧版本会自动归档。
+                成稿只作用于仍为草稿、未被人工编辑过的纯文本步骤；人工编辑、已确认步骤与富文本格式都会被跳过。任何会替换人工内容的入口都需要显式确认，旧版本会自动归档。
               </p>
               <p className="muted small">
                 “本地模板 / AI 初稿 / 人工编辑”的来源标记在步骤卡片和编辑器中始终可见，不会把降级结果伪装成 AI
