@@ -2757,3 +2757,245 @@ body.hud-mode #root {
 .ed2-side .ed2-card {
   padding: 12px;
 }
+
+/* ---------- Iteration 9: batch AI apply & one-click confirm ---------- */
+.ed2-sensitive-current {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.ed2-recheck {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.ed2-recheck summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--accent-strong);
+}
+
+.ed2-recheck .ed2-sensitive-grid {
+  margin-top: 8px;
+}
+
+.ed2-recheck p {
+  margin: 8px 0 0;
+}
+
+.ed2-confirm-main {
+  width: 100%;
+  justify-content: center;
+  min-height: 42px;
+  font-weight: 700;
+}
+
+.ed2-confirm-hint {
+  margin: 0;
+  line-height: 1.65;
+}
+
+.ai-organize-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.ai-organize-foot-btns {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.ai-organize-batch-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 12.5px;
+}
+
+.ai-organize-batch-toolbar label,
+.ai-deep-toolbar label,
+.ai-deep-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.ai-organize-batch-toolbar input,
+.ai-deep-toolbar input,
+.ai-deep-pick input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.ai-suggestion {
+  transition:
+    border-color 0.16s ease,
+    background 0.16s ease;
+}
+
+.ai-suggestion.selected {
+  border-color: #c5d0f5;
+  background: #fbfcff;
+}
+
+.ai-suggestion-check {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ai-suggestion-hint {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.ai-deep-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.ai-deep-note textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+  line-height: 1.65;
+  resize: vertical;
+}
+
+.ai-deep-note textarea:focus {
+  outline: 2px solid rgba(76, 100, 232, 0.18);
+  border-color: var(--accent);
+}
+
+.ai-deep-brief {
+  border: 1px solid #d9e2fb;
+  border-radius: 12px;
+  background: #f6f8fe;
+  padding: 10px 12px;
+}
+
+.ai-deep-brief summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--accent-strong);
+}
+
+.ai-deep-brief-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.ai-deep-brief-body p {
+  margin: 0;
+}
+
+.ai-deep-brief-body ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+
+.ai-deep-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.ai-deep-stage {
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid #dbe3f7;
+  font-size: 12px;
+}
+
+.ai-deep-terms {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.ai-deep-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 2px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.ai-deep-card.selected {
+  border-color: #c5d0f5;
+  background: #fbfcff;
+}
+
+.ai-deep-card-head {
+  flex-wrap: wrap;
+}
+
+.ai-deep-card-tools {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-deep-observation {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+
+.ai-deep-observation summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #4b5670;
+}
+
+.ai-deep-observation p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+}

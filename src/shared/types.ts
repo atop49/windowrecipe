@@ -220,6 +220,19 @@ export interface AiOrganizeApplyResult {
   appliedKind: AiOrganizeSuggestion['kind'];
 }
 
+export interface AiOrganizeBatchApplyInput {
+  tutorialId: string;
+  suggestions: AiOrganizeSuggestion[];
+  baseRevisions: Record<string, number>;
+}
+
+export interface AiOrganizeBatchApplyResult {
+  tutorialId: string;
+  steps: Step[];
+  tutorial: Tutorial;
+  appliedCount: number;
+}
+
 export interface OverviewTutorialStats {
   total: number;
   trashed: number;
@@ -410,6 +423,24 @@ export interface DeepDraftRequestInput {
   stepId?: string;
   allowScreenshots: boolean;
   includeBeforeFrames?: boolean;
+  /** 作者补充的场景、读者或重点说明（仅随本次生成发送，不保存）。 */
+  note?: string;
+}
+
+export interface DeepDraftBriefStage {
+  title: string;
+  purpose: string;
+  stepNumbers: number[];
+}
+
+/** AI 对整篇教程的第一次整体理解：目标、读者、前置条件、阶段划分、结构问题与术语。 */
+export interface DeepDraftBrief {
+  goal: string;
+  audience: string;
+  prerequisites: string[];
+  stages: DeepDraftBriefStage[];
+  structureNotes: string[];
+  terminology: { term: string; meaning: string }[];
 }
 
 export interface DeepDraftStepSuggestion {
@@ -419,6 +450,8 @@ export interface DeepDraftStepSuggestion {
   tip: string | null;
   currentTitle: string;
   currentDescription: string;
+  /** 视觉观察到的结构化要点（未开启或失败时为 null）。 */
+  observation: string | null;
 }
 
 export interface DeepDraftSuggestion {
@@ -427,11 +460,40 @@ export interface DeepDraftSuggestion {
   tutorialTitle: string;
   tutorialSummary: string;
   suggestions: DeepDraftStepSuggestion[];
+  brief: DeepDraftBrief;
   model: string;
   visionModel: string | null;
   imagesSent: number;
   skippedReasons: string[];
   generatedAt: number;
+}
+
+export interface DeepDraftApplyMeta {
+  title: string;
+  summary: string;
+  baseTitle: string;
+  baseSummary: string;
+}
+
+export interface DeepDraftApplyStep {
+  stepId: string;
+  baseRevision: number;
+  title: string;
+  richTextJson: RichTextDoc;
+}
+
+export interface DeepDraftApplyInput {
+  tutorialId: string;
+  meta?: DeepDraftApplyMeta;
+  steps: DeepDraftApplyStep[];
+}
+
+export interface DeepDraftApplyResult {
+  tutorialId: string;
+  tutorial: Tutorial;
+  steps: Step[];
+  appliedStepIds: string[];
+  metaApplied: boolean;
 }
 
 export interface PrecheckIssue {
@@ -560,6 +622,7 @@ export const IPC = {
   appActionError: 'app:action-error',
   stepUpdate: 'steps:update',
   stepConfirm: 'steps:confirm',
+  stepConfirmWithReview: 'steps:confirmWithReview',
   stepSetSensitive: 'steps:setSensitive',
   stepReorder: 'steps:reorder',
   stepMerge: 'steps:merge',
@@ -580,7 +643,9 @@ export const IPC = {
   aiReview: 'ai:review',
   aiOrganize: 'ai:organize',
   aiOrganizeApply: 'ai:organizeApply',
+  aiOrganizeApplyBatch: 'ai:organizeApplyBatch',
   aiDeepDraft: 'ai:deepDraft',
+  aiDeepDraftApply: 'ai:deepDraftApply',
   overviewGet: 'overview:get',
   aiGenerateDraft: 'ai:generateDraft',
   aiCancel: 'ai:cancel',
@@ -620,6 +685,8 @@ export interface WindowRecipeApi {
   steps: {
     update(id: string, baseRevision: number, patch: StepContentPatch): Promise<Result<Step>>;
     confirm(id: string, baseRevision: number): Promise<Result<Step>>;
+    /** 一键确认：同一事务内根据图片是否含马赛克写入 masked/none，再执行确认门禁。 */
+    confirmWithReview(id: string, baseRevision: number): Promise<Result<Step>>;
     setSensitive(id: string, baseRevision: number, value: SensitiveReview): Promise<Result<Step>>;
     reorder(tutorialId: string, orderedIds: string[]): Promise<Result<Step[]>>;
     merge(input: StepMergeInput): Promise<Result<Step[]>>;
@@ -642,7 +709,9 @@ export interface WindowRecipeApi {
     review(input: AiReviewInput): Promise<Result<AiReviewResult>>;
     organize(input: AiOrganizeInput): Promise<Result<AiOrganizeResult>>;
     applyOrganize(input: AiOrganizeApplyInput): Promise<Result<AiOrganizeApplyResult>>;
+    applyOrganizeBatch(input: AiOrganizeBatchApplyInput): Promise<Result<AiOrganizeBatchApplyResult>>;
     deepDraft(input: DeepDraftRequestInput): Promise<Result<DeepDraftSuggestion>>;
+    applyDeepDraft(input: DeepDraftApplyInput): Promise<Result<DeepDraftApplyResult>>;
     generateDraft(tutorialId: string): Promise<Result<AiJobProgress>>;
     cancel(tutorialId: string): Promise<Result<AiJobProgress | null>>;
     jobState(tutorialId: string): Promise<Result<AiJobProgress | null>>;

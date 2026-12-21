@@ -13,7 +13,11 @@ import type { StepService } from './services/stepService';
 import type { AiDraftService } from './services/ai/aiDraftService';
 import type { AiSettingsService } from './services/ai/aiSettingsService';
 import type { AiReviewService } from './services/ai/aiReview';
-import { organizeApplyInputSchema, type AiOrganizeService } from './services/ai/aiOrganize';
+import {
+  organizeApplyInputSchema,
+  organizeBatchApplyInputSchema,
+  type AiOrganizeService,
+} from './services/ai/aiOrganize';
 import type { OverviewService } from './services/overviewService';
 import type { AiDeepDraftService } from './services/ai/aiDeepDraft';
 import type { AiRunRepository } from './db/aiRunRepository';
@@ -28,6 +32,8 @@ import type {
   DeepDraftRequestInput,
   StepMergeInput,
   StepReplaceScreenshotInput,
+  AiOrganizeBatchApplyInput,
+  DeepDraftApplyInput,
 } from '../shared/types';
 
 export interface IpcDependencies {
@@ -144,8 +150,38 @@ const deepDraftSchema = z
     stepId: stepIdSchema.optional(),
     allowScreenshots: z.boolean(),
     includeBeforeFrames: z.boolean().optional(),
+    note: z.string().trim().max(500, '补充说明不能超过 500 个字符').optional(),
   })
   .strict();
+const deepDraftApplySchema = z
+  .object({
+    tutorialId: z.string().regex(TUTORIAL_ID_RE),
+    meta: z
+      .object({
+        title: z.string().trim().min(1, '教程标题不能为空').max(80, '教程标题不能超过 80 个字符'),
+        summary: z.string().trim().min(1, '教程简介不能为空').max(300, '教程简介不能超过 300 个字符'),
+        baseTitle: z.string().max(80),
+        baseSummary: z.string().max(300),
+      })
+      .strict()
+      .optional(),
+    steps: z
+      .array(
+        z
+          .object({
+            stepId: stepIdSchema,
+            baseRevision: revisionSchema,
+            title: z.string().trim().min(1).max(80),
+            richTextJson: z.unknown(),
+          })
+          .strict(),
+      )
+      .max(200),
+  })
+  .strict()
+  .refine((value) => value.meta !== undefined || value.steps.length > 0, {
+    message: '请至少选择一项要应用的 AI 建议。',
+  });
 const aiRunsListSchema = z
   .object({ tutorialId: z.string().regex(TUTORIAL_ID_RE).optional() })
   .strict()
@@ -289,6 +325,12 @@ export function registerIpc(deps: IpcDependencies): void {
       parseWith(revisionSchema, baseRevision, '修订号'),
     ),
   );
+  handle(IPC.stepConfirmWithReview, (id, baseRevision) =>
+    deps.steps.confirmWithReview(
+      parseWith(stepIdSchema, id, '步骤编号'),
+      parseWith(revisionSchema, baseRevision, '修订号'),
+    ),
+  );
   handle(IPC.stepSetSensitive, (id, baseRevision, value) =>
     deps.steps.setSensitive(
       parseWith(stepIdSchema, id, '步骤编号'),
@@ -403,6 +445,10 @@ export function registerIpc(deps: IpcDependencies): void {
   handle(IPC.aiDeepDraft, (input) =>
     deps.aiDeepDraft.generate(parseWith(deepDraftSchema, input, '深度初稿参数') as DeepDraftRequestInput),
   );
+  handle(IPC.aiDeepDraftApply, (input) => {
+    const parsed = parseWith(deepDraftApplySchema, input, '应用 AI 成稿参数') as DeepDraftApplyInput;
+    return deps.steps.applyDraftBatch(parsed);
+  });
   handle(IPC.aiOrganize, (input) =>
     deps.aiOrganize.organize({
       tutorialId: parseWith(idSchema, (input as AiOrganizeInput | undefined)?.tutorialId, '教程编号'),
@@ -414,6 +460,13 @@ export function registerIpc(deps: IpcDependencies): void {
       ...parsed,
       tutorialId: parseWith(idSchema, parsed.tutorialId, '教程编号'),
     });
+  });
+  handle(IPC.aiOrganizeApplyBatch, (input) => {
+    const parsed = parseWith(organizeBatchApplyInputSchema, input, '批量整理建议参数');
+    return deps.aiOrganize.applyOrganizeBatch({
+      ...parsed,
+      tutorialId: parseWith(idSchema, parsed.tutorialId, '教程编号'),
+    } as AiOrganizeBatchApplyInput);
   });
   handle(IPC.aiGenerateDraft, (tutorialId) =>
     deps.ai.startManualDraft(parseWith(idSchema, tutorialId, '教程编号')),

@@ -274,16 +274,6 @@ async function findSuggestionByText(text) {
   return id.replace('ai-suggestion-', '');
 }
 
-async function applySuggestion(id) {
-  const dialog = page.locator('[data-testid="ai-organize-dialog"]');
-  await dialog.locator(`[data-testid="ai-suggestion-apply-${id}"]`).click();
-  await dialog
-    .locator(`[data-testid="ai-suggestion-confirm-${id}"]`)
-    .waitFor({ state: 'visible', timeout: 4000 });
-  await dialog.locator(`[data-testid="ai-suggestion-confirm-${id}"]`).click();
-  await page.locator('[data-testid="ai-organize-dialog"]').waitFor({ state: 'detached', timeout: 12000 });
-}
-
 try {
   const port = await listen(server);
   const mockBase = `http://127.0.0.1:${port}/v1`;
@@ -321,6 +311,11 @@ try {
       configured.model === 'mock-text',
     '内置 AI 服务已启用且未开启自动初稿',
   );
+  let unexpectedDialogs = 0;
+  page.on('dialog', async (nativeDialog) => {
+    unexpectedDialogs++;
+    await nativeDialog.accept();
+  });
 
   phase('录制三段手动步骤并进入编辑器');
   const id = await recordManual(['打开设置窗口', '在外观选项中选择主题', '确认修改并关闭窗口']);
@@ -370,8 +365,18 @@ try {
       dialogText.includes('建议合并') &&
       dialogText.includes('建议拆分') &&
       dialogText.includes('建议补全') &&
-      dialogFullText.includes('只生成建议，不直接改教程'),
-    '界面明确标注只生成建议并区分三类建议',
+      dialogFullText.includes('只生成建议，不自动修改；勾选后一次应用'),
+    '界面明确标注只生成建议、勾选后一次应用，并区分三类建议',
+  );
+  const organizerBoxes = dialog.locator('[data-testid^="ai-organize-select-sug_"]');
+  check(
+    (await organizerBoxes.count()) === 3 &&
+      (await organizerBoxes.evaluateAll((els) => els.every((el) => el.checked))) &&
+      (await dialog.locator('[data-testid="ai-organize-select-all"]').isChecked()) &&
+      (await page.locator('[data-testid="ai-organize-apply-selected"]').innerText()).includes(
+        '应用所选（3 项）',
+      ),
+    '三条建议默认全部勾选，底部只保留一个“应用所选（3 项）”按钮',
   );
   await sleep(450);
   await shot('organize-01-suggestions.png');
@@ -384,33 +389,19 @@ try {
     'AI 运行记录新增 organize 完成记录',
   );
 
-  phase('忽略合并建议；拆分建议先取消再确认应用');
-  await dialog.locator(`[data-testid="ai-suggestion-dismiss-${firstIds[0]}"]`).click();
-  await untilRead(
-    () => page.locator(`[data-testid="ai-suggestion-${firstIds[0]}"]`).count(),
-    (count) => count === 0,
-    '忽略建议后卡片移除',
-    5000,
-    100,
-  );
-  check(summaryOf(await getDetail(id)) === beforeSummary, '忽略建议不会修改教程');
-
-  const splitTextCardId = await findSuggestionByText('建议拆分');
-  await dialog.locator(`[data-testid="ai-suggestion-apply-${splitTextCardId}"]`).click();
+  phase('取消勾选合并与补全，只应用拆分建议（一次应用，无逐条弹窗）');
+  await dialog.locator(`[data-testid="ai-organize-select-${firstIds[0]}"]`).uncheck();
+  await dialog.locator(`[data-testid="ai-organize-select-${firstIds[2]}"]`).uncheck();
   check(
-    (await dialog.locator(`[data-testid="ai-suggestion-confirm-${splitTextCardId}"]`).count()) === 1,
-    '应用前要求二次确认',
+    (await page.locator('[data-testid="ai-organize-apply-selected"]').innerText()).includes(
+      '应用所选（1 项）',
+    ),
+    '取消勾选后待应用数量同步为 1 项',
   );
-  await dialog.getByRole('button', { name: '取消', exact: true }).click();
-  await untilRead(
-    () => dialog.locator(`[data-testid="ai-suggestion-confirm-${splitTextCardId}"]`).count(),
-    (count) => count === 0,
-    '取消确认后收起确认框',
-    4000,
-    100,
-  );
-  check(summaryOf(await getDetail(id)) === beforeSummary, '取消确认不修改教程');
-  await applySuggestion(splitTextCardId);
+  check(summaryOf(await getDetail(id)) === beforeSummary, '仅勾选尚未应用时教程内容完全未变');
+  await page.locator('[data-testid="ai-organize-apply-selected"]').click();
+  await page.locator('[data-testid="ai-organize-dialog"]').waitFor({ state: 'detached', timeout: 12000 });
+  check(unexpectedDialogs === 0, '批量应用全程没有逐条系统确认弹窗');
   const afterSplit = await getDetail(id);
   check(afterSplit.steps.length === 4, '应用拆分后步骤数 3 → 4');
   const original = afterSplit.steps.find((step) => step.id === beforeSteps[2].id);
@@ -444,17 +435,44 @@ try {
   );
   await shot('organize-02-split-applied.png');
 
-  phase('再次打开整理建议并应用补全（末尾追加手动步骤）');
+  phase('再次整理：取消拆分，一次应用“合并 + 补全”两条建议');
   const requests2 = await openOrganizeAndWait();
   check(
     requests2.length === 1 && requests2[0].kind === 'organize' && requests2[0].stepCount === 4,
     '第二次整理使用 4 个步骤的新快照',
   );
-  const completeId = await findSuggestionByText('建议补全');
-  await applySuggestion(completeId);
-  const afterComplete = await getDetail(id);
-  check(afterComplete.steps.length === 5, '应用补全后步骤数 4 → 5');
-  const appended = afterComplete.steps[4];
+  const dialog2 = page.locator('[data-testid="ai-organize-dialog"]');
+  const splitId2 = await findSuggestionByText('建议拆分');
+  await dialog2.locator(`[data-testid="ai-organize-select-${splitId2}"]`).uncheck();
+  check(
+    (await page.locator('[data-testid="ai-organize-apply-selected"]').innerText()).includes(
+      '应用所选（2 项）',
+    ),
+    '第二次整理勾选合并与补全两条，按钮显示“应用所选（2 项）”',
+  );
+  await page.locator('[data-testid="ai-organize-apply-selected"]').click();
+  await page.locator('[data-testid="ai-organize-dialog"]').waitFor({ state: 'detached', timeout: 12000 });
+  check(unexpectedDialogs === 0, '批量应用没有逐条确认弹窗');
+  const afterBatch = await getDetail(id);
+  check(
+    afterBatch.steps.length === 4,
+    '一次应用合并与补全后：4 步中合并减少 1 步、补全增加 1 步，净结果仍为 4 步',
+  );
+  check(
+    afterBatch.steps.map((step) => step.title).join('|') ===
+      '合并后的步骤|拆分前半段|确认修改|补充：收尾步骤',
+    '未勾选的拆分保持不变；合并与补全按一次提交生效且顺序正确',
+  );
+  check(afterBatch.steps.map((step) => step.orderIndex).join(',') === '0,1,2,3', '合并与补全后步骤顺序连续');
+  check(
+    afterBatch.steps.every((step) => step.workflowState === 'edited' && step.textSource === 'ai'),
+    '合并步骤、拆分前后两步与补全步骤均为“已编辑 / 来自 AI”，等待人工确认',
+  );
+  check(
+    !afterBatch.steps.some((step) => step.id === beforeSteps[1].id),
+    '合并后的次步已软删除，不再出现在活动步骤中',
+  );
+  const appended = afterBatch.steps[3];
   check(
     appended.title === '补充：收尾步骤' &&
       appended.actionType === 'manual' &&
@@ -478,10 +496,10 @@ try {
   const overview1 = await call('overview.get');
   check(
     overview1.tutorials.total === 1 &&
-      overview1.tutorials.steps === 5 &&
-      overview1.tutorials.edited === 3 &&
-      overview1.tutorials.draft === 2,
-    '概览统计：1 个教程、5 个步骤（3 已编辑 + 2 草稿）',
+      overview1.tutorials.steps === 4 &&
+      overview1.tutorials.edited === 4 &&
+      overview1.tutorials.draft === 0,
+    '概览统计：1 个教程、4 个步骤（全部为已编辑、0 草稿）',
   );
   check(
     overview1.ai.total === 2 &&

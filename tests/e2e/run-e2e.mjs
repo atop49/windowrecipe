@@ -345,7 +345,7 @@ try {
   );
   await shot(page, '03-editor.png');
 
-  phase('精修保存：正文加粗、敏感自查与确认门禁');
+  phase('精修保存：正文加粗与“一键确认本步”（敏感自查 + 确认）');
   const editor = page.locator('[aria-label="正文编辑"] .ProseMirror');
   await editor.click();
   await page.keyboard.press('Control+End');
@@ -368,26 +368,28 @@ try {
     15000,
   );
   ok(editedStep.revision > 1, '人工编辑后步骤修订号递增');
-  await page.locator('[aria-label="敏感信息自查"] button', { hasText: '无敏感信息' }).click();
-  await until(
-    async () => {
-      const result = await callApi(page, 'tutorials.get', python.id);
-      return result.ok ? result.value.steps[2].sensitiveReview : '';
-    },
-    (state) => state === 'none',
-    '敏感自查状态保存为无敏感信息',
+  const confirmButton = page.locator('[data-testid="confirm-step"]');
+  ok(
+    (await confirmButton.innerText()).includes('确认本步（无敏感信息）'),
+    '没有遮挡时主按钮直接是“确认本步（无敏感信息）”',
   );
-  await clickButton(page, '确认本步', '.ed2-head');
+  await confirmButton.click();
   await until(
     async () => {
       const result = await callApi(page, 'tutorials.get', python.id);
       return result.ok ? result.value.steps[2] : null;
     },
-    (step) => Boolean(step && step.workflowState === 'confirmed' && step.revision === editedStep.revision),
-    '确认本步（确认不增加修订号）',
+    (step) =>
+      Boolean(
+        step &&
+        step.workflowState === 'confirmed' &&
+        step.sensitiveReview === 'none' &&
+        step.revision === editedStep.revision,
+      ),
+    '一次点击同时写入无敏感自查结论并确认（确认不增加修订号）',
     12000,
   );
-  ok(true, '加粗正文、敏感自查与确认门禁保存成功');
+  ok(true, '加粗正文、一键确认与确认门禁保存成功');
   await shot(page, '03b-editor-confirmed.png');
 
   phase('标题保存、重命名与回收站');

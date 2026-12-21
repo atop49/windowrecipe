@@ -5,6 +5,8 @@ import {
   type AiJobProgress,
   type AiOrganizeApplyInput,
   type AiOrganizeApplyResult,
+  type AiOrganizeBatchApplyInput,
+  type AiOrganizeBatchApplyResult,
   type AiOrganizeInput,
   type AiOrganizeResult,
   type AiReviewInput,
@@ -16,6 +18,8 @@ import {
   type BakeRequest,
   type BakeResponse,
   type DeepDraftSuggestion,
+  type DeepDraftApplyInput,
+  type DeepDraftApplyResult,
   type ExportFormat,
   type ExportJobView,
   type ExportProgress,
@@ -115,6 +119,8 @@ const api: WindowRecipeApi = {
       ipcRenderer.invoke(IPC.stepUpdate, id, baseRevision, patch) as Promise<Result<Step>>,
     confirm: (id: string, baseRevision: number) =>
       ipcRenderer.invoke(IPC.stepConfirm, id, baseRevision) as Promise<Result<Step>>,
+    confirmWithReview: (id: string, baseRevision: number) =>
+      ipcRenderer.invoke(IPC.stepConfirmWithReview, id, baseRevision) as Promise<Result<Step>>,
     setSensitive: (id: string, baseRevision: number, value: SensitiveReview) =>
       ipcRenderer.invoke(IPC.stepSetSensitive, id, baseRevision, value) as Promise<Result<Step>>,
     reorder: (tutorialId: string, orderedIds: string[]) =>
@@ -151,8 +157,12 @@ const api: WindowRecipeApi = {
     organize: (input: AiOrganizeInput) =>
       ipcRenderer.invoke(IPC.aiOrganize, input) as Promise<Result<AiOrganizeResult>>,
     deepDraft: (input) => ipcRenderer.invoke(IPC.aiDeepDraft, input) as Promise<Result<DeepDraftSuggestion>>,
+    applyDeepDraft: (input: DeepDraftApplyInput) =>
+      ipcRenderer.invoke(IPC.aiDeepDraftApply, input) as Promise<Result<DeepDraftApplyResult>>,
     applyOrganize: (input: AiOrganizeApplyInput) =>
       ipcRenderer.invoke(IPC.aiOrganizeApply, input) as Promise<Result<AiOrganizeApplyResult>>,
+    applyOrganizeBatch: (input: AiOrganizeBatchApplyInput) =>
+      ipcRenderer.invoke(IPC.aiOrganizeApplyBatch, input) as Promise<Result<AiOrganizeBatchApplyResult>>,
     generateDraft: (tutorialId: string) =>
       ipcRenderer.invoke(IPC.aiGenerateDraft, tutorialId) as Promise<Result<AiJobProgress>>,
     cancel: (tutorialId: string) =>

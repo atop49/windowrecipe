@@ -1,0 +1,16 @@
+WindowRecipe iteration 9 final package
+generatedAt=2026-12-21 18:23:05
+setup=release/WindowRecipe-1.0.0-x64-setup.exe
+setupBytes=128859085
+setupSha256=FE3C4091EB3AB40AE9C57EDDA5F2339A291B8FFC2D3BA9DE4E8CD2B07EF87991
+appExeSha256=6E364E4A7F267E0BFA72EEE5369F3AA39CA2A5C3BB4300CB3F94F9D782CE62EE
+uiaHelperSha256=B03127A8BA971ADB22CA2767B0C1DCE5BF97376343C33DD7F30775B9BDFAE6DD
+install=release/WindowRecipe-1.0.0-x64-setup.exe /S --updated -> exit 0
+installedAppSha256=6E364E4A7F267E0BFA72EEE5369F3AA39CA2A5C3BB4300CB3F94F9D782CE62EE
+installedUiaHelperSha256=B03127A8BA971ADB22CA2767B0C1DCE5BF97376343C33DD7F30775B9BDFAE6DD
+verifiedAfterFinalSecurityCopy=N/A
+realAiCheck=25/25 assertions passed on final installed build (2026-12-21 18:24 Asia/Shanghai)
+realAiTimingsMs: testConnection=541 quickDraft=3031 deepText=10719 deepVision=31555
+realAiNote=deepseek-flash only; 1 synthetic screenshot in vision test; no API key in evidence
+abConclusion=keep deepseek-flash (flash short 11007ms vs v4-pro short 66360ms; v4-pro 8-step returned empty/unusable)
+visualV2Note=structural observation fixed output truncation via brief maxTokens 2400 + compose 8192 + server MAX_OUTPUT_TOKENS=8192

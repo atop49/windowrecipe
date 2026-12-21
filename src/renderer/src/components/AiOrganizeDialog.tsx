@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bot, Check, Combine, Plus, RefreshCw, Scissors, ShieldCheck, X } from 'lucide-react';
+import { Bot, Check, Combine, Plus, RefreshCw, Scissors, ShieldCheck } from 'lucide-react';
 import type {
-  AiOrganizeApplyResult,
+  AiOrganizeBatchApplyResult,
   AiOrganizeConfidence,
   AiOrganizeResult,
   AiOrganizeSuggestion,
@@ -21,7 +21,7 @@ interface AiOrganizeDialogProps {
   aiSettings: AiSettingsView | null;
   onClose: () => void;
   onLocateStep: (stepId: string) => void;
-  onApplied: (result: AiOrganizeApplyResult, suggestion: AiOrganizeSuggestion) => void;
+  onApplied: (result: AiOrganizeBatchApplyResult) => void;
 }
 
 const CONFIDENCE_LABEL: Record<AiOrganizeConfidence, string> = {
@@ -41,14 +41,14 @@ function organizeKindHint(kind: AiOrganizeSuggestion['kind']): string {
     return '合并后保留第一步的截图、标注与操作前/后帧；第二步会移入已合并状态。两步都会标记为“已编辑”，需要重新确认。';
   }
   if (kind === 'split') {
-    return '第一段覆盖原步骤并保留原截图、图标注（文字批注会清空）；第二段作为新步骤紧随其后，不携带截图，需要你补充截图。两步都会标记为“已编辑”。';
+    return '第一段覆盖原步骤并保留原截图与图标注（文字批注会清空）；第二段作为新步骤紧随其后，不携带截图，需要你补充截图。两步都会标记为“已编辑”。';
   }
   return '新步骤会追加到教程末尾，不带截图；敏感自查为“未检查”，需要你补充截图并确认。';
 }
 
 /**
- * A1：教程级 AI 整理建议。AI 仅生成建议，不直接改库；用户逐条确认后，父组件通过
- * api.ai.applyOrganize 在事务中按快照 revision 应用，冲突时不会覆盖人工内容。
+ * A1：教程级 AI 整理建议。AI 仅生成建议，不直接改库；用户勾选后一次应用，
+ * 服务端在同一事务中按 revision 快照校验并应用全部所选建议，冲突时整批不写入。
  */
 export function AiOrganizeDialog({
   open,
@@ -61,39 +61,40 @@ export function AiOrganizeDialog({
 }: AiOrganizeDialogProps) {
   const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [result, setResult] = useState<AiOrganizeResult | null>(null);
-  const [suggestions, setSuggestions] = useState<AiOrganizeSuggestion[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [applyingId, setApplyingId] = useState<string | null>(null);
-  const [appliedCount, setAppliedCount] = useState(0);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [applying, setApplying] = useState(false);
+  const requestRef = useRef(0);
 
   const available = Boolean(aiSettings?.enabled && aiSettings.ready);
 
   const run = useCallback(async (): Promise<void> => {
     if (!available) return;
+    const requestId = ++requestRef.current;
     setState('loading');
     setError(null);
-    setConfirmId(null);
+    setResult(null);
+    setSelectedIds(new Set());
     try {
       const next = await unwrap(api.ai.organize({ tutorialId }));
+      if (requestId !== requestRef.current) return;
       setResult(next);
-      setSuggestions(next.suggestions);
+      setSelectedIds(new Set(next.suggestions.map((item) => item.id)));
       setState('ready');
     } catch (runError) {
+      if (requestId !== requestRef.current) return;
       setState('error');
       setError(errorText(runError, 'AI 整理建议生成失败，教程内容未作任何改动。'));
     }
   }, [available, tutorialId]);
 
-  // 每次打开都重新生成建议，并清空上一次的确认/忽略状态。
+  // 每次打开都重新生成建议，并清空上一次的勾选状态。
   useEffect(() => {
     if (!open) return;
     setResult(null);
-    setSuggestions([]);
     setError(null);
-    setConfirmId(null);
-    setApplyingId(null);
-    setAppliedCount(0);
+    setSelectedIds(new Set());
+    setApplying(false);
     if (available) void run();
     else setState('idle');
   }, [open, available, run]);
@@ -101,39 +102,52 @@ export function AiOrganizeDialog({
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && applyingId === null) onClose();
+      if (event.key === 'Escape' && !applying) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, applyingId, onClose]);
+  }, [open, applying, onClose]);
 
-  async function applySuggestion(suggestion: AiOrganizeSuggestion): Promise<void> {
-    if (!result || applyingId !== null) return;
-    setApplyingId(suggestion.id);
+  const suggestions = result?.suggestions ?? [];
+  const selected = suggestions.filter((suggestion) => selectedIds.has(suggestion.id));
+  const allSelected = suggestions.length > 0 && selected.length === suggestions.length;
+
+  function toggleSuggestion(id: string, checked: boolean): void {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  function toggleAll(checked: boolean): void {
+    setSelectedIds(checked ? new Set(suggestions.map((item) => item.id)) : new Set());
+  }
+
+  async function applySelected(): Promise<void> {
+    if (!result || applying || selected.length === 0) return;
+    setApplying(true);
     setError(null);
     try {
       const applied = await unwrap(
-        api.ai.applyOrganize({ tutorialId, suggestion, baseRevisions: result.baseRevisions }),
+        api.ai.applyOrganizeBatch({
+          tutorialId,
+          suggestions: selected,
+          baseRevisions: result.baseRevisions,
+        }),
       );
-      setAppliedCount((count) => count + 1);
-      setConfirmId(null);
-      onApplied(applied, suggestion);
+      onApplied(applied);
     } catch (applyError) {
       setError(
-        errorText(applyError, '应用建议失败，教程内容未作改动。') +
+        errorText(applyError, '应用所选建议失败，教程内容未作改动。') +
           (isApiError(applyError) && applyError.code === 'DB_VERSION_CONFLICT'
-            ? '（步骤已在别处发生变化，请重新生成建议。）'
+            ? '（部分步骤已在别处发生变化，整批未写入，请重新生成建议。）'
             : ''),
       );
-      setConfirmId(null);
     } finally {
-      setApplyingId(null);
+      setApplying(false);
     }
-  }
-
-  function dismissSuggestion(id: string): void {
-    setSuggestions((current) => current.filter((item) => item.id !== id));
-    if (confirmId === id) setConfirmId(null);
   }
 
   function titleOf(stepId: string): string {
@@ -144,28 +158,42 @@ export function AiOrganizeDialog({
     <Modal
       open={open}
       title="整理步骤"
-      onClose={onClose}
+      onClose={() => {
+        if (!applying) onClose();
+      }}
       width={760}
       footer={
-        <>
+        <div className="ai-organize-foot">
           <span className="ai-organize-foot-note">
             <ShieldCheck size={14} aria-hidden="true" />
-            只生成建议，不直接改教程；每条建议需你确认后才会应用
+            只生成建议，不自动修改；勾选后一次应用
           </span>
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={() => void run()}
-            disabled={!available || state === 'loading' || applyingId !== null}
-            data-testid="ai-organize-run"
-          >
-            {state === 'loading' ? <Spinner size={14} /> : <RefreshCw size={14} aria-hidden="true" />}
-            {result || state === 'error' ? '重新生成' : '生成建议'}
-          </button>
-          <button type="button" className="btn primary" onClick={onClose} disabled={applyingId !== null}>
-            关闭
-          </button>
-        </>
+          <div className="ai-organize-foot-btns">
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => void run()}
+              disabled={!available || state === 'loading' || applying}
+              data-testid="ai-organize-run"
+            >
+              {state === 'loading' ? <Spinner size={14} /> : <RefreshCw size={14} aria-hidden="true" />}
+              {result || state === 'error' ? '重新生成' : '生成建议'}
+            </button>
+            <button type="button" className="btn ghost" onClick={onClose} disabled={applying}>
+              关闭
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => void applySelected()}
+              disabled={applying || state !== 'ready' || selected.length === 0}
+              data-testid="ai-organize-apply-selected"
+            >
+              {applying ? <Spinner size={14} /> : <Check size={14} aria-hidden="true" />}
+              {applying ? '正在应用…' : `应用所选（${selected.length} 项）`}
+            </button>
+          </div>
+        </div>
       }
     >
       <div className="ai-organize" data-testid="ai-organize-dialog">
@@ -197,7 +225,7 @@ export function AiOrganizeDialog({
             <Spinner size={18} />
             <div>
               <strong>AI 正在阅读本教程，生成整理建议…</strong>
-              <p>期间教程内容不会被修改；可关闭对话框，但后台不会保存这次结果。</p>
+              <p>期间教程内容不会被修改；可关闭对话框，但不会保存这次结果。</p>
             </div>
           </div>
         )}
@@ -208,47 +236,57 @@ export function AiOrganizeDialog({
           </div>
         )}
 
-        {appliedCount > 0 && state === 'ready' && (
-          <div className="ai-organize-applied-note" role="status">
-            已成功应用 {appliedCount} 条建议。其余建议基于旧版本，已暂停使用；请点击“重新生成”获取最新建议。
-          </div>
-        )}
-
         {state === 'ready' && result && suggestions.length === 0 && (
           <div className="ai-organize-empty" data-testid="ai-organize-empty">
             <Bot size={22} aria-hidden="true" />
             <div>
-              <strong>
-                {appliedCount > 0 ? '当前没有更多可应用的旧建议。' : 'AI 没有发现值得整理的步骤。'}
-              </strong>
-              <p>
-                若刚刚应用了建议，其余旧建议已失效；可以重新生成。若认为教程仍需整理，也可以自行使用上下移、合并、拆分按钮。
-              </p>
+              <strong>AI 没有发现值得整理的步骤。</strong>
+              <p>若认为教程仍需整理，也可以自行使用上下移、合并、拆分按钮。</p>
             </div>
           </div>
         )}
 
         {state === 'ready' && result && suggestions.length > 0 && (
           <>
-            <div className="ai-organize-meta">
-              <span>
-                共 {suggestions.length} 条建议 · 模型 {result.model} · 生成于{' '}
-                {formatClock(result.generatedAt)}
+            <div className="ai-organize-batch-toolbar">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  onChange={(event) => toggleAll(event.target.checked)}
+                  disabled={applying}
+                  data-testid="ai-organize-select-all"
+                />
+                全选
+              </label>
+              <span className="muted small">
+                已选 {selected.length} 项 · 共 {suggestions.length} 条建议
               </span>
-              <span className="muted small">步骤数 {steps.length}</span>
+              <span className="muted small">
+                模型 {result.model} · 生成于 {formatClock(result.generatedAt)} · 步骤数 {steps.length}
+              </span>
             </div>
             <div className="ai-organize-list" data-testid="ai-organize-suggestions">
               {suggestions.map((suggestion) => {
-                const isConfirming = confirmId === suggestion.id;
-                const isApplying = applyingId === suggestion.id;
+                const checked = selectedIds.has(suggestion.id);
                 return (
                   <article
                     key={suggestion.id}
-                    className="ai-suggestion"
+                    className={`ai-suggestion${checked ? ' selected' : ''}`}
                     data-testid={`ai-suggestion-${suggestion.id}`}
                     data-kind={suggestion.kind}
                   >
                     <header className="ai-suggestion-head">
+                      <span className={`ai-suggestion-check${checked ? ' checked' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(event) => toggleSuggestion(suggestion.id, event.target.checked)}
+                          disabled={applying}
+                          data-testid={`ai-organize-select-${suggestion.id}`}
+                          aria-label={`采用这条整理建议：${suggestion.reason}`}
+                        />
+                      </span>
                       <span className={`ai-suggestion-kind kind-${suggestion.kind}`}>
                         {suggestion.kind === 'merge' ? (
                           <Combine size={14} aria-hidden="true" />
@@ -275,6 +313,7 @@ export function AiOrganizeDialog({
                               onClose();
                               onLocateStep(suggestion.stepIds[0]);
                             }}
+                            disabled={applying}
                           >
                             {titleOf(suggestion.stepIds[0])}
                           </button>
@@ -286,6 +325,7 @@ export function AiOrganizeDialog({
                               onClose();
                               onLocateStep(suggestion.stepIds[1]);
                             }}
+                            disabled={applying}
                           >
                             {titleOf(suggestion.stepIds[1])}
                           </button>
@@ -310,6 +350,7 @@ export function AiOrganizeDialog({
                               onClose();
                               onLocateStep(suggestion.stepId);
                             }}
+                            disabled={applying}
                           >
                             {titleOf(suggestion.stepId)}
                           </button>
@@ -339,67 +380,14 @@ export function AiOrganizeDialog({
                       </div>
                     )}
 
-                    {isConfirming && (
-                      <div className="ai-suggestion-confirm" role="note">
-                        <strong>确认应用这条建议？</strong>
-                        <p>{organizeKindHint(suggestion.kind)}</p>
-                        <p>
-                          应用后原步骤会先归档到“历史版本”；如果步骤在此期间被修改或顺序变化，服务端会拒绝应用并提示重新生成。
-                        </p>
-                      </div>
-                    )}
-
-                    <footer className="ai-suggestion-actions">
-                      <button
-                        type="button"
-                        className="btn ghost small"
-                        onClick={() => dismissSuggestion(suggestion.id)}
-                        disabled={applyingId !== null}
-                        data-testid={`ai-suggestion-dismiss-${suggestion.id}`}
-                      >
-                        <X size={14} aria-hidden="true" />
-                        忽略这条
-                      </button>
-                      {isConfirming ? (
-                        <>
-                          <button
-                            type="button"
-                            className="btn ghost small"
-                            onClick={() => setConfirmId(null)}
-                            disabled={isApplying}
-                          >
-                            取消
-                          </button>
-                          <button
-                            type="button"
-                            className="btn primary small"
-                            onClick={() => void applySuggestion(suggestion)}
-                            disabled={applyingId !== null}
-                            data-testid={`ai-suggestion-confirm-${suggestion.id}`}
-                          >
-                            {isApplying ? <Spinner size={14} /> : <Check size={14} aria-hidden="true" />}
-                            {isApplying ? '正在应用…' : '确认应用'}
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn primary small"
-                          onClick={() => setConfirmId(suggestion.id)}
-                          disabled={applyingId !== null}
-                          data-testid={`ai-suggestion-apply-${suggestion.id}`}
-                        >
-                          应用这条建议
-                        </button>
-                      )}
-                    </footer>
+                    <p className="ai-suggestion-hint">{organizeKindHint(suggestion.kind)}</p>
                   </article>
                 );
               })}
             </div>
             <p className="ai-organize-privacy">
-              文本整理建议不发送截图或图标注；默认不发送窗口标题（是否包含窗口标题遵循“AI 助手”中的开关）。AI
-              只提出建议，排序、合并、拆分仍由你在编辑器中确认。
+              文本整理建议不发送截图或图标注；默认不发送窗口标题（是否包含窗口标题遵循“AI 助手”中的开关）。
+              勾选的建议会一次提交：任一条与当前步骤版本冲突或彼此重叠，整批都不会写入，需要重新生成后再选。
             </p>
           </>
         )}

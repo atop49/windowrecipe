@@ -8,6 +8,8 @@ import { richTextToPlain } from '../../../shared/richText/plain';
 import type {
   AiOrganizeApplyInput,
   AiOrganizeApplyResult,
+  AiOrganizeBatchApplyInput,
+  AiOrganizeBatchApplyResult,
   AiOrganizeConfidence,
   AiOrganizeInput,
   AiOrganizeResult,
@@ -112,6 +114,14 @@ export const organizeApplyInputSchema = z.object({
     }),
   ]),
 });
+
+export const organizeBatchApplyInputSchema = z
+  .object({
+    tutorialId: z.string().min(1),
+    baseRevisions: z.record(z.string(), z.number().int().min(1)),
+    suggestions: z.array(organizeApplyInputSchema.shape.suggestion).min(1).max(10),
+  })
+  .strict();
 
 function clamp(value: string, max: number): string {
   const text = value.trim();
@@ -319,170 +329,216 @@ export class AiOrganizeService {
       throw new AppError('VALIDATION_FAILED', '整理建议参数不合法，请重新生成建议。');
     }
     const { tutorialId, suggestion, baseRevisions } = parsed.data as AiOrganizeApplyInput;
-    return this.deps.steps.transaction(() => {
-      const tutorial = this.deps.tutorials.get(tutorialId);
-      if (!tutorial || tutorial.deletedAt !== null) {
-        throw new AppError('NOT_FOUND', '教程不存在或已移入回收站。');
-      }
-      const active = this.deps.steps.listActive(tutorialId);
-      const index = new Map(active.map((step, i) => [step.id, i]));
-      const requireSnapshot = (step: Step): void => {
-        if (baseRevisions[step.id] !== step.revision) {
+    return this.deps.steps.transaction(() => this.applyOrganizeTx(tutorialId, suggestion, baseRevisions));
+  }
+
+  /** 批量应用：同一事务内顺序应用所选建议；步骤引用重叠或任一快照冲突时整批回滚。 */
+  applyOrganizeBatch(input: AiOrganizeBatchApplyInput): AiOrganizeBatchApplyResult {
+    const parsed = organizeBatchApplyInputSchema.safeParse(input);
+    if (!parsed.success) {
+      throw new AppError('VALIDATION_FAILED', '整理建议参数不合法，请重新生成建议。');
+    }
+    const { tutorialId, suggestions, baseRevisions } = parsed.data as AiOrganizeBatchApplyInput;
+    const used = new Map<string, string>();
+    for (const suggestion of suggestions) {
+      const ids =
+        suggestion.kind === 'merge'
+          ? suggestion.stepIds
+          : suggestion.kind === 'split'
+            ? [suggestion.stepId]
+            : [];
+      for (const id of ids) {
+        if (used.has(id)) {
           throw new AppError(
-            'DB_VERSION_CONFLICT',
-            '步骤在你确认建议之前已被修改，请刷新教程并重新生成建议。',
-            {
-              stepId: step.id,
-              latestRevision: step.revision,
-            },
+            'VALIDATION_FAILED',
+            '所选整理建议互相重叠（涉及同一步骤），请分开应用或只勾选其中一条。',
+            { stepId: id, suggestionId: suggestion.id },
           );
         }
-      };
-      const now = this.now();
-      let appliedKind: AiOrganizeSuggestion['kind'];
-
-      if (suggestion.kind === 'merge') {
-        const [primaryId, secondaryId] = suggestion.stepIds;
-        const primaryIndex = index.get(primaryId);
-        const secondaryIndex = index.get(secondaryId);
-        if (primaryIndex === undefined || secondaryIndex !== primaryIndex + 1) {
-          throw new AppError('VALIDATION_FAILED', '这两个步骤已不再相邻，请重新生成建议。');
-        }
-        const primary = active[primaryIndex]!;
-        const secondary = active[secondaryIndex]!;
-        requireSnapshot(primary);
-        requireSnapshot(secondary);
-        const title = validateTitle(suggestion.title);
-        const description = validateDescription(suggestion.description);
-        const richText = plainDoc(description);
-        this.deps.steps.archive(primary, 'merge', now);
-        this.deps.steps.archive(secondary, 'merge', now);
-        const nextPrimary: Step = {
-          ...primary,
-          title,
-          richText,
-          plainText: richTextToPlain(richText),
-          // 截图与标注（含马赛克）保留；旧批注基于被替换的文字，随正文一起失效。
-          annotation: { ...primary.annotation, comments: [] },
-          workflowState: 'edited',
-          aiState: 'applied',
-          textSource: 'ai',
-          sensitiveReview: 'unchecked',
-          confirmedAt: null,
-          revision: primary.revision + 1,
-          updatedAt: now,
-        };
-        this.deps.steps.update(nextPrimary);
-        const nextSecondary: Step = {
-          ...secondary,
-          mergedIntoStepId: primary.id,
-          deletedAt: now,
-          workflowState: 'edited',
-          confirmedAt: null,
-          updatedAt: now,
-        };
-        this.deps.steps.update(nextSecondary);
-        this.deps.steps.updateOrder(
-          tutorialId,
-          active.filter((step) => step.id !== secondary.id).map((step) => step.id),
-          now,
-        );
-        appliedKind = 'merge';
-      } else if (suggestion.kind === 'split') {
-        const stepIndex = index.get(suggestion.stepId);
-        if (stepIndex === undefined)
-          throw new AppError('NOT_FOUND', '要拆分的步骤已不存在，请重新生成建议。');
-        const step = active[stepIndex]!;
-        requireSnapshot(step);
-        const firstTitle = validateTitle(suggestion.firstTitle);
-        const secondTitle = validateTitle(suggestion.secondTitle);
-        const firstDoc = plainDoc(validateDescription(suggestion.firstDescription));
-        const secondDoc = plainDoc(validateDescription(suggestion.secondDescription));
-        this.deps.steps.archive(step, 'split', now);
-        const nextPrimary: Step = {
-          ...step,
-          title: firstTitle,
-          richText: firstDoc,
-          plainText: richTextToPlain(firstDoc),
-          // 保留原截图和所有标注形状（含马赛克），敏感自查回到未检查；旧批注随文字失效。
-          annotation: { ...step.annotation, comments: [] },
-          workflowState: 'edited',
-          aiState: 'applied',
-          textSource: 'ai',
-          sensitiveReview: 'unchecked',
-          confirmedAt: null,
-          revision: step.revision + 1,
-          updatedAt: now,
-        };
-        this.deps.steps.update(nextPrimary);
-        const newStep = buildStep({
-          id: newId('stp'),
-          tutorialId,
-          sessionId: null,
-          orderIndex: stepIndex + 1,
-          actionType: 'manual',
-          title: secondTitle,
-          richText: secondDoc,
-          plainText: richTextToPlain(secondDoc),
-          screenshotPath: null,
-          imageWidth: null,
-          imageHeight: null,
-          annotation: emptyAnnotation(),
-          workflowState: 'edited',
-          aiState: 'applied',
-          textSource: 'ai',
-          sensitiveReview: 'unchecked',
-          context: { manual: true, splitFromStepId: step.id },
-          createdAt: now,
-          updatedAt: now,
-        });
-        this.deps.steps.insertMany([newStep]);
-        const order = [
-          ...active.slice(0, stepIndex).map((item) => item.id),
-          step.id,
-          newStep.id,
-          ...active.slice(stepIndex + 1).map((item) => item.id),
-        ];
-        this.deps.steps.updateOrder(tutorialId, order, now);
-        appliedKind = 'split';
-      } else {
-        const title = validateTitle(suggestion.title);
-        const description = validateDescription(suggestion.description);
-        const richText = plainDoc(description);
-        const newStep = buildStep({
-          id: newId('stp'),
-          tutorialId,
-          sessionId: null,
-          orderIndex: active.length,
-          actionType: 'manual',
-          title,
-          richText,
-          plainText: richTextToPlain(richText),
-          screenshotPath: null,
-          imageWidth: null,
-          imageHeight: null,
-          annotation: emptyAnnotation(),
-          workflowState: 'edited',
-          aiState: 'applied',
-          textSource: 'ai',
-          sensitiveReview: 'unchecked',
-          context: { manual: true },
-          createdAt: now,
-          updatedAt: now,
-        });
-        this.deps.steps.insertMany([newStep]);
-        appliedKind = 'complete';
+        used.set(id, suggestion.id);
       }
-
-      this.deps.tutorials.touch(tutorialId, now);
-      const updatedTutorial = this.deps.tutorials.get(tutorialId);
-      if (!updatedTutorial) throw new AppError('NOT_FOUND', '教程不存在。');
+    }
+    return this.deps.steps.transaction(() => {
+      for (const suggestion of suggestions) {
+        this.applyOrganizeTx(tutorialId, suggestion, baseRevisions);
+      }
+      const tutorial = this.deps.tutorials.get(tutorialId);
+      if (!tutorial) throw new AppError('NOT_FOUND', '教程不存在。');
       return {
         tutorialId,
         steps: this.deps.steps.listActive(tutorialId),
-        tutorial: updatedTutorial,
-        appliedKind,
+        tutorial,
+        appliedCount: suggestions.length,
       };
     });
+  }
+
+  private applyOrganizeTx(
+    tutorialId: string,
+    suggestion: AiOrganizeSuggestion,
+    baseRevisions: Record<string, number>,
+  ): AiOrganizeApplyResult {
+    const tutorial = this.deps.tutorials.get(tutorialId);
+    if (!tutorial || tutorial.deletedAt !== null) {
+      throw new AppError('NOT_FOUND', '教程不存在或已移入回收站。');
+    }
+    const active = this.deps.steps.listActive(tutorialId);
+    const index = new Map(active.map((step, i) => [step.id, i]));
+    const requireSnapshot = (step: Step): void => {
+      if (baseRevisions[step.id] !== step.revision) {
+        throw new AppError(
+          'DB_VERSION_CONFLICT',
+          '步骤在你确认建议之前已被修改，请刷新教程并重新生成建议。',
+          {
+            stepId: step.id,
+            latestRevision: step.revision,
+          },
+        );
+      }
+    };
+    const now = this.now();
+    let appliedKind: AiOrganizeSuggestion['kind'];
+
+    if (suggestion.kind === 'merge') {
+      const [primaryId, secondaryId] = suggestion.stepIds;
+      const primaryIndex = index.get(primaryId);
+      const secondaryIndex = index.get(secondaryId);
+      if (primaryIndex === undefined || secondaryIndex !== primaryIndex + 1) {
+        throw new AppError('VALIDATION_FAILED', '这两个步骤已不再相邻，请重新生成建议。');
+      }
+      const primary = active[primaryIndex]!;
+      const secondary = active[secondaryIndex]!;
+      requireSnapshot(primary);
+      requireSnapshot(secondary);
+      const title = validateTitle(suggestion.title);
+      const description = validateDescription(suggestion.description);
+      const richText = plainDoc(description);
+      this.deps.steps.archive(primary, 'merge', now);
+      this.deps.steps.archive(secondary, 'merge', now);
+      const nextPrimary: Step = {
+        ...primary,
+        title,
+        richText,
+        plainText: richTextToPlain(richText),
+        // 截图与标注（含马赛克）保留；旧批注基于被替换的文字，随正文一起失效。
+        annotation: { ...primary.annotation, comments: [] },
+        workflowState: 'edited',
+        aiState: 'applied',
+        textSource: 'ai',
+        sensitiveReview: 'unchecked',
+        confirmedAt: null,
+        revision: primary.revision + 1,
+        updatedAt: now,
+      };
+      this.deps.steps.update(nextPrimary);
+      const nextSecondary: Step = {
+        ...secondary,
+        mergedIntoStepId: primary.id,
+        deletedAt: now,
+        workflowState: 'edited',
+        confirmedAt: null,
+        updatedAt: now,
+      };
+      this.deps.steps.update(nextSecondary);
+      this.deps.steps.updateOrder(
+        tutorialId,
+        active.filter((step) => step.id !== secondary.id).map((step) => step.id),
+        now,
+      );
+      appliedKind = 'merge';
+    } else if (suggestion.kind === 'split') {
+      const stepIndex = index.get(suggestion.stepId);
+      if (stepIndex === undefined) throw new AppError('NOT_FOUND', '要拆分的步骤已不存在，请重新生成建议。');
+      const step = active[stepIndex]!;
+      requireSnapshot(step);
+      const firstTitle = validateTitle(suggestion.firstTitle);
+      const secondTitle = validateTitle(suggestion.secondTitle);
+      const firstDoc = plainDoc(validateDescription(suggestion.firstDescription));
+      const secondDoc = plainDoc(validateDescription(suggestion.secondDescription));
+      this.deps.steps.archive(step, 'split', now);
+      const nextPrimary: Step = {
+        ...step,
+        title: firstTitle,
+        richText: firstDoc,
+        plainText: richTextToPlain(firstDoc),
+        // 保留原截图和所有标注形状（含马赛克），敏感自查回到未检查；旧批注随文字失效。
+        annotation: { ...step.annotation, comments: [] },
+        workflowState: 'edited',
+        aiState: 'applied',
+        textSource: 'ai',
+        sensitiveReview: 'unchecked',
+        confirmedAt: null,
+        revision: step.revision + 1,
+        updatedAt: now,
+      };
+      this.deps.steps.update(nextPrimary);
+      const newStep = buildStep({
+        id: newId('stp'),
+        tutorialId,
+        sessionId: null,
+        orderIndex: stepIndex + 1,
+        actionType: 'manual',
+        title: secondTitle,
+        richText: secondDoc,
+        plainText: richTextToPlain(secondDoc),
+        screenshotPath: null,
+        imageWidth: null,
+        imageHeight: null,
+        annotation: emptyAnnotation(),
+        workflowState: 'edited',
+        aiState: 'applied',
+        textSource: 'ai',
+        sensitiveReview: 'unchecked',
+        context: { manual: true, splitFromStepId: step.id },
+        createdAt: now,
+        updatedAt: now,
+      });
+      this.deps.steps.insertMany([newStep]);
+      const order = [
+        ...active.slice(0, stepIndex).map((item) => item.id),
+        step.id,
+        newStep.id,
+        ...active.slice(stepIndex + 1).map((item) => item.id),
+      ];
+      this.deps.steps.updateOrder(tutorialId, order, now);
+      appliedKind = 'split';
+    } else {
+      const title = validateTitle(suggestion.title);
+      const description = validateDescription(suggestion.description);
+      const richText = plainDoc(description);
+      const newStep = buildStep({
+        id: newId('stp'),
+        tutorialId,
+        sessionId: null,
+        orderIndex: active.length,
+        actionType: 'manual',
+        title,
+        richText,
+        plainText: richTextToPlain(richText),
+        screenshotPath: null,
+        imageWidth: null,
+        imageHeight: null,
+        annotation: emptyAnnotation(),
+        workflowState: 'edited',
+        aiState: 'applied',
+        textSource: 'ai',
+        sensitiveReview: 'unchecked',
+        context: { manual: true },
+        createdAt: now,
+        updatedAt: now,
+      });
+      this.deps.steps.insertMany([newStep]);
+      appliedKind = 'complete';
+    }
+
+    this.deps.tutorials.touch(tutorialId, now);
+    const updatedTutorial = this.deps.tutorials.get(tutorialId);
+    if (!updatedTutorial) throw new AppError('NOT_FOUND', '教程不存在。');
+    return {
+      tutorialId,
+      steps: this.deps.steps.listActive(tutorialId),
+      tutorial: updatedTutorial,
+      appliedKind,
+    };
   }
 }

@@ -15,6 +15,7 @@ import {
 } from '../../shared/schemas/stepImage';
 import { richTextToPlain } from '../../shared/richText/plain';
 import { canApplyAiDraft, confirmIssues } from '../../shared/rules/stateMachine';
+import type { DeepDraftApplyInput, DeepDraftApplyResult } from '../../shared/types';
 import {
   commentConsistencyIssues,
   mergeRichTextDocs,
@@ -145,83 +146,85 @@ export class StepService {
   }
 
   updateContent(id: string, baseRevision: number, patch: StepContentPatch): Step {
-    return this.steps.transaction(() => {
-      const step = this.requireStep(id);
-      this.requireRevision(step, baseRevision);
-      let title = step.title;
-      let richText = step.richText;
-      let plainText = step.plainText;
-      let images: StepImage[] = effectiveImages(step).map((image) => ({ ...image }));
-      let textSource = step.textSource;
-      let annotationChanged = false;
+    return this.steps.transaction(() => this.applyContent(id, baseRevision, patch));
+  }
 
-      if (patch.title !== undefined) {
-        const nextTitle = patch.title.trim();
-        if (!nextTitle) throw new AppError('VALIDATION_FAILED', '步骤标题不能为空。');
-        if (nextTitle.length > 80) throw new AppError('VALIDATION_FAILED', '步骤标题不能超过 80 个字符。');
-        title = nextTitle;
+  private applyContent(id: string, baseRevision: number, patch: StepContentPatch): Step {
+    const step = this.requireStep(id);
+    this.requireRevision(step, baseRevision);
+    let title = step.title;
+    let richText = step.richText;
+    let plainText = step.plainText;
+    let images: StepImage[] = effectiveImages(step).map((image) => ({ ...image }));
+    let textSource = step.textSource;
+    let annotationChanged = false;
+
+    if (patch.title !== undefined) {
+      const nextTitle = patch.title.trim();
+      if (!nextTitle) throw new AppError('VALIDATION_FAILED', '步骤标题不能为空。');
+      if (nextTitle.length > 80) throw new AppError('VALIDATION_FAILED', '步骤标题不能超过 80 个字符。');
+      title = nextTitle;
+    }
+    if (patch.richTextJson !== undefined) {
+      const parsed = richTextDocSchema.safeParse(patch.richTextJson);
+      if (!parsed.success) throw new AppError('VALIDATION_FAILED', `正文格式不合法：${firstIssue(parsed)}`);
+      richText = parsed.data;
+      plainText = richTextToPlain(richText);
+      if (plainText !== step.plainText) textSource = 'manual';
+    }
+    if (patch.annotationJson !== undefined) {
+      const parsed = annotationJsonSchema.safeParse(patch.annotationJson);
+      if (!parsed.success) throw new AppError('VALIDATION_FAILED', `标注格式不合法：${firstIssue(parsed)}`);
+      const nextAnnotation = parsed.data;
+      const target = patch.imageId ? images.find((image) => image.id === patch.imageId) : images[0];
+      if (!target) throw new AppError('NOT_FOUND', '图片不存在或已被删除。');
+      if (
+        nextAnnotation.image &&
+        (nextAnnotation.image.width !== target.width || nextAnnotation.image.height !== target.height)
+      ) {
+        throw new AppError('VALIDATION_FAILED', '标注坐标必须基于原图像素尺寸。');
       }
-      if (patch.richTextJson !== undefined) {
-        const parsed = richTextDocSchema.safeParse(patch.richTextJson);
-        if (!parsed.success) throw new AppError('VALIDATION_FAILED', `正文格式不合法：${firstIssue(parsed)}`);
-        richText = parsed.data;
-        plainText = richTextToPlain(richText);
-        if (plainText !== step.plainText) textSource = 'manual';
+      if (!nextAnnotation.image && nextAnnotation.shapes.length > 0) {
+        throw new AppError('VALIDATION_FAILED', '有标注时必须填写原图尺寸。');
       }
-      if (patch.annotationJson !== undefined) {
-        const parsed = annotationJsonSchema.safeParse(patch.annotationJson);
-        if (!parsed.success) throw new AppError('VALIDATION_FAILED', `标注格式不合法：${firstIssue(parsed)}`);
-        const nextAnnotation = parsed.data;
-        const target = patch.imageId ? images.find((image) => image.id === patch.imageId) : images[0];
-        if (!target) throw new AppError('NOT_FOUND', '图片不存在或已被删除。');
-        if (
-          nextAnnotation.image &&
-          (nextAnnotation.image.width !== target.width || nextAnnotation.image.height !== target.height)
-        ) {
-          throw new AppError('VALIDATION_FAILED', '标注坐标必须基于原图像素尺寸。');
-        }
-        if (!nextAnnotation.image && nextAnnotation.shapes.length > 0) {
-          throw new AppError('VALIDATION_FAILED', '有标注时必须填写原图尺寸。');
-        }
-        annotationChanged = JSON.stringify(nextAnnotation) !== JSON.stringify(target.annotation);
-        images = images.map((image) =>
-          image.id === target.id ? { ...image, annotation: nextAnnotation } : image,
-        );
-      }
-
-      const commentIds = allStepComments(images).map((comment) => comment.id);
-      const issues = commentConsistencyIssues(richText, commentIds);
-      if (issues.length > 0) throw new AppError('VALIDATION_FAILED', issues[0]!);
-
-      const unsynced = syncStepImages(step, images);
-      const same =
-        title === step.title &&
-        JSON.stringify(richText) === JSON.stringify(step.richText) &&
-        JSON.stringify(unsynced.images) === JSON.stringify(step.images ?? effectiveImages(step));
-      if (same) return step;
-
-      const now = this.now();
-      this.steps.archive(step, 'manual_edit', now);
-      const updated: Step = syncStepImages(
-        {
-          ...step,
-          title,
-          richText,
-          plainText,
-          textSource,
-          sensitiveReview: annotationChanged ? 'unchecked' : step.sensitiveReview,
-          workflowState: 'edited',
-          aiState: step.aiState === 'generating' ? 'none' : step.aiState,
-          confirmedAt: null,
-          revision: step.revision + 1,
-          updatedAt: now,
-        },
-        images,
+      annotationChanged = JSON.stringify(nextAnnotation) !== JSON.stringify(target.annotation);
+      images = images.map((image) =>
+        image.id === target.id ? { ...image, annotation: nextAnnotation } : image,
       );
-      this.steps.update(updated);
-      this.tutorials.touch(step.tutorialId, now);
-      return updated;
-    });
+    }
+
+    const commentIds = allStepComments(images).map((comment) => comment.id);
+    const issues = commentConsistencyIssues(richText, commentIds);
+    if (issues.length > 0) throw new AppError('VALIDATION_FAILED', issues[0]!);
+
+    const unsynced = syncStepImages(step, images);
+    const same =
+      title === step.title &&
+      JSON.stringify(richText) === JSON.stringify(step.richText) &&
+      JSON.stringify(unsynced.images) === JSON.stringify(step.images ?? effectiveImages(step));
+    if (same) return step;
+
+    const now = this.now();
+    this.steps.archive(step, 'manual_edit', now);
+    const updated: Step = syncStepImages(
+      {
+        ...step,
+        title,
+        richText,
+        plainText,
+        textSource,
+        sensitiveReview: annotationChanged ? 'unchecked' : step.sensitiveReview,
+        workflowState: 'edited',
+        aiState: step.aiState === 'generating' ? 'none' : step.aiState,
+        confirmedAt: null,
+        revision: step.revision + 1,
+        updatedAt: now,
+      },
+      images,
+    );
+    this.steps.update(updated);
+    this.tutorials.touch(step.tutorialId, now);
+    return updated;
   }
 
   confirm(id: string, baseRevision: number): Step {
@@ -245,6 +248,49 @@ export class StepService {
     });
   }
 
+  /**
+   * 一次点击完成敏感自查与确认：同一事务内根据是否存在马赛克选择 masked/none，
+   * 再执行完整确认门禁；门禁失败则连同自查结论一起回滚，不留下半成品。
+   */
+  confirmWithReview(id: string, baseRevision: number): Step {
+    return this.steps.transaction(() => {
+      const step = this.requireStep(id);
+      this.requireRevision(step, baseRevision);
+      const images = effectiveImages(step);
+      const masks = images.reduce((sum, image) => sum + countEffectiveMasks(image.annotation), 0);
+      const anyMosaic = images.some((image) =>
+        image.annotation.shapes.some((shape) => shape.type === 'mosaic'),
+      );
+      if (anyMosaic && masks < 1) {
+        throw new AppError(
+          'SENSITIVE_STATE_INVALID',
+          '存在马赛克/遮挡区域但未检测到有效遮挡，请先补全遮挡或调整标注。',
+        );
+      }
+      const sensitiveReview: SensitiveReview = anyMosaic ? 'masked' : 'none';
+      let current = step;
+      if (current.sensitiveReview !== sensitiveReview) {
+        const now = this.now();
+        current = { ...current, sensitiveReview, updatedAt: now };
+        this.steps.update(current);
+      }
+      const issues = confirmIssues(current, this.screenshotReadable(current));
+      if (issues.length > 0) {
+        const first = issues[0]!;
+        throw new AppError(
+          first.field === 'sensitive' ? 'SENSITIVE_STATE_INVALID' : 'STEP_NOT_CONFIRMABLE',
+          first.message,
+          { stepId: step.id, field: first.field, messages: issues.map((item) => item.message) },
+        );
+      }
+      const now = this.now();
+      const updated: Step = { ...current, workflowState: 'confirmed', confirmedAt: now, updatedAt: now };
+      this.steps.update(updated);
+      this.tutorials.touch(step.tutorialId, now);
+      return updated;
+    });
+  }
+
   setSensitive(id: string, baseRevision: number, value: SensitiveReview): Step {
     return this.steps.transaction(() => {
       const step = this.requireStep(id);
@@ -262,10 +308,73 @@ export class StepService {
       }
       if (step.sensitiveReview === value) return step;
       const now = this.now();
-      const updated: Step = { ...step, sensitiveReview: value, updatedAt: now };
+      // 已确认步骤修改自查结论后不再视为已确认，需要重新一键确认。
+      const updated: Step = {
+        ...step,
+        sensitiveReview: value,
+        workflowState: step.workflowState === 'confirmed' ? 'edited' : step.workflowState,
+        confirmedAt: step.workflowState === 'confirmed' ? null : step.confirmedAt,
+        updatedAt: now,
+      };
       this.steps.update(updated);
       this.tutorials.touch(step.tutorialId, now);
       return updated;
+    });
+  }
+
+  /** 批量应用 AI 成稿：教程标题/简介与所选步骤在同一事务内应用；任一项冲突整批回滚。 */
+  applyDraftBatch(input: DeepDraftApplyInput): DeepDraftApplyResult {
+    return this.steps.transaction(() => {
+      const tutorial = this.tutorials.get(input.tutorialId);
+      if (!tutorial || tutorial.deletedAt !== null) {
+        throw new AppError('NOT_FOUND', '教程不存在或已移入回收站。');
+      }
+      if (!input.meta && input.steps.length === 0) {
+        throw new AppError('VALIDATION_FAILED', '请至少选择一项要应用的 AI 建议。');
+      }
+      if (input.meta) {
+        if (tutorial.title !== input.meta.baseTitle || tutorial.summary !== input.meta.baseSummary) {
+          throw new AppError('DB_VERSION_CONFLICT', '教程标题或简介在你确认之前已被修改，请重新生成建议。', {
+            field: 'tutorial',
+            tutorialId: tutorial.id,
+          });
+        }
+        const title = input.meta.title.trim();
+        const summary = input.meta.summary.trim();
+        if (!title) throw new AppError('VALIDATION_FAILED', '教程标题不能为空。');
+        if (title.length > 80) throw new AppError('VALIDATION_FAILED', '教程标题不能超过 80 个字符。');
+        if (summary.length > 300) throw new AppError('VALIDATION_FAILED', '教程简介不能超过 300 个字符。');
+        const now = this.now();
+        if (title !== tutorial.title) this.tutorials.rename(tutorial.id, title, now);
+        if (summary !== tutorial.summary) this.tutorials.setSummary(tutorial.id, summary, now);
+      }
+      const seen = new Set<string>();
+      const appliedStepIds: string[] = [];
+      for (const item of input.steps) {
+        if (seen.has(item.stepId)) {
+          throw new AppError('VALIDATION_FAILED', '同一建议批次中包含重复步骤，请重新生成建议。');
+        }
+        seen.add(item.stepId);
+        const step = this.requireStep(item.stepId);
+        if (step.tutorialId !== tutorial.id) {
+          throw new AppError('VALIDATION_FAILED', '建议中的步骤不属于当前教程。');
+        }
+        this.applyContent(item.stepId, item.baseRevision, {
+          title: item.title,
+          richTextJson: item.richTextJson,
+        });
+        appliedStepIds.push(item.stepId);
+      }
+      if (appliedStepIds.length > 0) this.tutorials.touch(tutorial.id, this.now());
+      const updatedTutorial = this.tutorials.get(tutorial.id);
+      if (!updatedTutorial) throw new AppError('NOT_FOUND', '教程不存在。');
+      return {
+        tutorialId: tutorial.id,
+        tutorial: updatedTutorial,
+        steps: this.steps.listActive(tutorial.id),
+        appliedStepIds,
+        metaApplied: Boolean(input.meta),
+      };
     });
   }
 

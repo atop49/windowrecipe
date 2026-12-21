@@ -571,3 +571,63 @@ npm run package
 2. **凭据轮换**：用户曾在对话中发送临时 DeepSeek API Key，建议尽快在 DeepSeek 控制台轮换；轮换后仅需更新服务器 `/etc/windowrecipe-relay.env` 的 `DEEPSEEK_API_KEY` 并重启 `windowrecipe-relay`，客户端无需重新打包。
 3. **调试截图清理**：前期定位视觉问题时曾通过中转发送过包含真实桌面的测试截图（未入库、未写入证据目录）；临时数据目录、调试脚本与含桌面的临时截图已清理。归档的只有设置页与使用合成截图的视觉结果界面；证据 JSON/日志中不含厂商 Key 或中转口令。
 4. 其余边界沿用 §17.5（客户端共享 appToken、SSH 22 对公网开放、免费 sslip.io 域名与 ECS 按量计费/300 元额度约 1796 小时、安装包未签名、人工视频/口述彩排/最终作品文档未完成）。
+
+## 19. 迭代九：更少点击的 AI 工作流、深度成稿 v2 与真实 A/B（2026-12-21 傍晚）
+
+> 对应批准：用户 m10333 同意“AI 结果勾选后一次应用”“一键确认本步”“两阶段深度成稿”，并同意做一次 `deepseek-flash` 与 `deepseek-v4-pro` 的小规模对比。实现说明见 [迭代九记录](iterations/iter-9-adaptive-ai-workflow.md)。
+
+### 19.1 改动概要
+
+1. **深度成稿 v2**（`aiDeepDraft.ts`，`DEEP_DRAFT_PROMPT_VERSION='deep-draft-v2'`）：本地事实卡 →（可选）最多 8 步结构化截图观察（每步第一张结果图）→ AI 理解简报（目标、受众、前置条件、阶段划分、结构提醒、术语表）→ 每批最多 6 步撰写 → 程序检查空泛/重复/缺失/多余步骤并做一次定向修复。新增可选补充说明（≤500 字）。
+2. **勾选后一次应用**：深度成稿与整理步骤的每条建议默认勾选，标题/简介也有复选框，提供全选/取消全选和单一“应用所选（N 项）”按钮；不再逐条弹 `window.confirm`。服务端新增 `ai.applyDeepDraft` 与 `ai.applyOrganizeBatch`，按修订号快照整批事务校验，任一项冲突/重叠则整批不写入；应用不调用 AI，旧版继续归档。
+3. **一键确认本步**：`steps.confirmWithReview` 在**同一事务**内按当前截图是否存在有效马赛克自动取 `masked`（有遮挡）或 `none`（无遮挡），写入敏感结论并校验全部确认门禁后标记已确认；任一条件失败整体回滚。界面主按钮变为“确认本步（已打码）”或“确认本步（无敏感信息）”，确认成功后自动跳到下一步未确认的步骤；保留“重新自查（修改归类）”入口，`setSensitive` 改变已确认步骤归类时会退回 `edited`。
+
+### 19.2 自动化测试结果
+
+| 项目 | 结果 |
+| --- | --- |
+| `npm run verify` | 通过；typecheck、ESLint、Prettier、**14 个测试文件 / 146 项单测**、生产构建、UIA 编译 |
+| 主流程 E2E | **43 项通过**（更新一键确认按钮断言） |
+| AI 初稿 E2E | **25 项通过** |
+| AI 帮检查 E2E | **34 项通过** |
+| 整理/概览/安全 E2E | **35 项通过**（改为批量勾选 + 一次应用，无逐条弹窗） |
+| 深度成稿 + 多图 E2E | **42 项通过**（默认全选、一次应用、不额外调用 AI、补充说明透传、视觉观察进入简报、失败不改教程、多图增删排序） |
+| 导出与预检 E2E | **45 项通过** |
+| 录制增强 E2E | **35 项通过**（桌面空闲时；测试依赖真实鼠标悬停 HUD，两次失败是用户同时移动鼠标/滚轮导致 HUD 被干扰并录入借来的滚动/点击步骤，非本次改动导致） |
+
+说明：E2E 均在开发版上执行（安装版已在上一轮真实联调与打包验收中覆盖）；本轮来源改动由 verify 构建到 `out/` 后再运行 E2E。录制日志见 `docs/evidence/iter-9/e2e/e2e-recording.log`；其余日志同目录。
+
+### 19.3 真实模型验证与 A/B（安装版 + 真实中转）
+
+真实请求通过 `https://47.86.230.101.sslip.io` 与安装版 `%LOCALAPPDATA%\Programs\WindowRecipe\WindowRecipe.exe` 完成；服务器保持 `UPSTREAM_MODEL=deepseek-flash`，`MAX_OUTPUT_TOKENS=8192`，`/healthz` 为 `configured=true`。厂商 Key 只在服务器 env，未进入任何归档证据。
+
+| 验证 | 结果 |
+| --- | --- |
+| 真实深度成稿 v2（8 步 Python 示例、纯文本） | **26,219 ms**，8 条建议；简报指出简介与步骤内容不符、缺少“进入项目目录”步骤、`exit` 退出的是 PowerShell 而不是只停用虚拟环境、固定版本号 `2.32.3` 应说明随环境变化等；正文具体可用 |
+| 真实深度成稿 v2（单步 + 1 张合成示例截图，显式同意） | **15,298 ms**，`imagesSent=1`；结构化观察准确读出标题栏、`.venv` 提示符、命令与输出 `2.32.3` 等；建议围绕截图内容并含以 `(.venv)` 提示符为依据的排错提示 |
+| A/B：同一 2 步纯文本教程 | `deepseek-flash` **11,007 ms**，输出更具体、含前置与结构提醒；`deepseek-v4-pro` **66,360 ms**（约 6 倍），更短更泛；且 v4-pro 在 8 步示例上出现返回空内容/不可用。结论：保持 `deepseek-flash` |
+
+- A/B 的模型切换在服务器 `/etc/windowrecipe-relay.env` 完成并经 `/healthz` 确认；客户端响应 JSON 的 `model` 标签仍是内置的 `deepseek-flash`，属于预期。
+- 真实 A/B 使用隔离的临时数据目录与录制 API 创建的纯文本教程；真实视觉回归只把步骤图片替换为合成示例 `_work/safe-vision-test.png`，未发送真实桌面截图。
+- 证据：`docs/evidence/iter-9/real-ai/flash-8step.json/.log`、`vision-v2.json/.log`、`flash-short.json/.log`、`pro-short.json/.log`、`pro-8step-failed.log`、`package-summary.txt`。
+
+### 19.4 真实测试暴露并修复的问题
+
+1. **输出预算不足导致截断/空响应**：v2 首次真实运行出现 `AI_BAD_RESPONSE：AI 返回的 JSON 无法解析` 或 `AI 未返回可用的文本内容`；relay 日志显示上游 HTTP 成功，但带推理的模型消耗了过多输出预算。修复：撰写批次 `maxTokens` 4096→8192、简报 1600→2400；服务器 `MAX_OUTPUT_TOKENS=8192`。修复后真实 8 步与真实视觉回归通过，并完整重跑 verify 与受影响的 E2E。
+2. **E2E 选择器/断言修正**：弹窗底部按钮属于 `Modal` footer（不在 `[data-testid="ai-deep-dialog"]` 内部），断言改为 `.modal-card`/页面级定位；折叠观察内容使用 `textContent()` 检查；整理批量按钮改为页面级 `[data-testid="ai-organize-apply-selected"]`。均为测试脚本修正。
+3. 录制 E2E 的两次失败由运行期间真实鼠标输入干扰引起，最终桌面空闲时 35 项通过；未改动录制代码。
+
+### 19.5 最终产物与证据
+
+- 安装包：**128,859,085 字节**，2026-12-21 18:23:05，SHA-256 `FE3C4091EB3AB40AE9C57EDDA5F2339A291B8FFC2D3BA9DE4E8CD2B07EF87991`。
+- 安装后 exe / `release/win-unpacked/WindowRecipe.exe`：SHA-256 `6E364E4A7F267E0BFA72EEE5369F3AA39CA2A5C3BB4300CB3F94F9D782CE62EE`；`UiaHelper.exe`：`B03127A8BA971ADB22CA2767B0C1DCE5BF97376343C33DD7F30775B9BDFAE6DD`。
+- 最终构建补充：`SecurityPage` 文案与 `security-privacy.md` 同步更新（勾选批量应用、一键确认自动记录敏感自查、深度成稿 v2 简报）后，`npm run format`、`npm run verify`（146 项）与 `npm run test:e2e:organize`（35 项）复跑通过，并重新打包/安装；安装包为 18:23:05 构建的上述版本。在该最终安装版上重跑 `real-ai-check`：**25/25 断言通过**（握手 541 ms、快速草稿 3,031 ms、2 步文本深度成稿 10,719 ms、单步视觉深度成稿 31,555 ms 且发送 1 张合成截图），证据在 `docs/evidence/iter-9/real-ai/real-ai-check.log` 与 `real-ai-result.json`。
+- 安装：`WindowRecipe-1.0.0-x64-setup.exe /S --updated` 退出码 0，安装版 exe 哈希与打包目录一致。
+- 证据：`docs/evidence/iter-9/e2e/`（`verify.log`、`package.log`、七套 E2E 日志）、`docs/evidence/iter-9/ui/`（AI Hub、深度成稿 v2 文本/视觉、批量整理、一键确认 5 张界面截图）、`docs/evidence/iter-9/real-ai/`。
+
+### 19.6 边界与注意
+
+- 批量应用与一键确认仍只在用户明确点击时执行；生成阶段不修改教程。深度成稿 v2 的批次大小为 6 步，真实长教程（>8 步）与多图视觉场景尚未做大规模压力测试。
+- 视觉能力继续受“AI 助手允许理解截图（默认关闭）+ 每次成稿显式勾选”的双重开关保护；视觉真实测试使用合成截图；截图观察与文案仍可能出现误读，应用前需人工核对。
+- v4-pro 仅做了小规模 A/B，结论是暂不采用；模型可在服务器环境变量中切换，但客户端标签与打包版本未为 v4-pro 单独适配。
+- 真实 API Key 曾出现在对话中，建议轮换；轮换后只需更新服务器 `/etc/windowrecipe-relay.env` 并重启 relay，不必重新打包客户端。

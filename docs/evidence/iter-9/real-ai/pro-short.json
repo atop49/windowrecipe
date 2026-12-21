@@ -1,0 +1,85 @@
+{
+  "label": "pro-short",
+  "at": "2026-12-21T10:14:13.079Z",
+  "ms": 66360,
+  "tutorial": {
+    "id": "tut_taj4ahs12a7g",
+    "title": "录制教程 · 2026-12-21 18:13",
+    "summary": "",
+    "steps": [
+      {
+        "title": "打开内置 AI 助手",
+        "text": "手动补录：打开内置 AI 助手。",
+        "actionType": "manual"
+      },
+      {
+        "title": "启用真实 AI 成稿",
+        "text": "手动补录：启用真实 AI 成稿。",
+        "actionType": "manual"
+      }
+    ]
+  },
+  "note": "面向刚开始使用软件教程工具的同学，说明每一步在做什么、为什么这样做以及应该看到的结果。",
+  "model": "deepseek-flash",
+  "configuredModel": "deepseek-flash",
+  "imagesSent": 0,
+  "brief": {
+    "goal": "本教程演示如何打开内置AI助手并启用真实AI成稿，以辅助录制教程。",
+    "audience": "刚开始使用软件教程工具的同学，需要了解每一步操作的目的和预期结果。",
+    "prerequisites": [],
+    "stages": [
+      {
+        "title": "使用AI助手",
+        "purpose": "完成打开内置AI助手并启用真实AI成稿，为录制教程提供AI支持。",
+        "stepNumbers": [
+          1,
+          2
+        ]
+      }
+    ],
+    "structureNotes": [
+      "步骤标题和文字过于简略，只写了'手动补录：打开内置AI助手'等，未说明具体操作路径、点击位置或预期结果，与authorNote要求的'说明每一步在做什么、为什么这样做以及应该看到的结果'不符。",
+      "缺少关键结果描述：步骤中没有提到启用后界面会有何变化或AI助手的反馈，读者无法确认操作是否成功。",
+      "两个步骤均为手动补录，但未提供更详细的上下文，可能也是inScope范围外的原始步骤，需要补充说明。"
+    ],
+    "terminology": [
+      {
+        "term": "内置AI助手",
+        "meaning": "软件内置的人工智能助手功能，用于辅助完成教程相关操作。"
+      },
+      {
+        "term": "真实AI成稿",
+        "meaning": "启用AI实际生成内容（而非模拟或假数据）的功能开关。"
+      },
+      {
+        "term": "手动补录",
+        "meaning": "当前步骤文本是人工简单记录，尚未详细展开操作说明。"
+      }
+    ]
+  },
+  "tutorialTitle": "打开AI助手并启用真实成稿",
+  "tutorialSummary": "适用于刚开始使用 WindowRecipe 录制教程的用户。在 WindowRecipe 中打开内置 AI 助手，并启用真实 AI 成稿，让后续录制过程中可调用 AI 能力生成或辅助编辑教程内容，完成后获得可用的 AI 辅助环境。",
+  "suggestions": [
+    {
+      "stepId": "stp_hx53zedn1p9a",
+      "title": "打开内置 AI 助手",
+      "description": "在 WindowRecipe 应用程序窗口中，找到内置 AI 助手的入口并点击打开。打开后，界面中应出现 AI 助手面板或独立窗口，表示内置 AI 助手已成功启动，可进入下一步配置。",
+      "tip": "如果入口未显示，请确认 WindowRecipe 已完整启动并处于可见窗口，或查看窗口菜单和工具栏。",
+      "currentTitle": "打开内置 AI 助手",
+      "currentDescription": "手动补录：打开内置 AI 助手。",
+      "observation": null
+    },
+    {
+      "stepId": "stp_zl8596ymvb9k",
+      "title": "启用真实 AI 成稿",
+      "description": "在已打开的内置 AI 助手界面中，找到“真实 AI 成稿”选项并设为启用状态。启用后，该选项会显示选中、高亮或开启标识，AI 助手后续将使用真实 AI 能力生成内容。",
+      "tip": "注意确认成稿开关已经打开，避免后续仍在使用模拟结果。",
+      "currentTitle": "启用真实 AI 成稿",
+      "currentDescription": "手动补录：启用真实 AI 成稿。",
+      "observation": null
+    }
+  ],
+  "skippedReasons": [
+    "未同意发送截图，本次仅依据文字与操作摘要生成。"
+  ]
+}

@@ -339,4 +339,119 @@ describe('AiOrganizeService（AI 整理建议，只读生成 + 人工确认后�
     expect(logs[0]!.kind).toBe('organize');
     expect(logs[0]!.status).toBe('failed');
   });
+
+  it('批量应用：同一事务内应用不重叠的合并与拆分建议，只需一次确认', () => {
+    const { service, stepsRepo, steps } = makeHarness();
+    const merge: AiOrganizeSuggestion = {
+      id: 'sug_merge_000001',
+      kind: 'merge',
+      stepIds: [steps[0]!.id, steps[1]!.id],
+      title: '打开设置并选择外观',
+      description: '合并后的描述。',
+      reason: '相邻步骤',
+      confidence: 'high',
+    };
+    const split: AiOrganizeSuggestion = {
+      id: 'sug_split_000001',
+      kind: 'split',
+      stepId: steps[2]!.id,
+      firstTitle: '切换主题',
+      firstDescription: '选择主题。',
+      secondTitle: '确认修改',
+      secondDescription: '点击确定保存。',
+      reason: '正文包含两个动作',
+      confidence: 'medium',
+    };
+    const result = service.applyOrganizeBatch({
+      tutorialId: 'tut_000000000001',
+      suggestions: [merge, split],
+      baseRevisions: { [steps[0]!.id]: 1, [steps[1]!.id]: 1, [steps[2]!.id]: 1 },
+    });
+    expect(result.appliedCount).toBe(2);
+    expect(result.steps.map((step) => step.title)).toEqual(['打开设置并选择外观', '切换主题', '确认修改']);
+    expect(result.steps.map((step) => step.orderIndex)).toEqual([0, 1, 2]);
+    expect(result.steps[0]!.id).toBe(steps[0]!.id);
+    expect(result.steps[1]!.id).toBe(steps[2]!.id);
+    // 合并的次步被软删除，拆分的新步骤无截图且为已编辑。
+    expect(stepsRepo.get(steps[1]!.id)!.deletedAt).not.toBeNull();
+    const created = result.steps[2]!;
+    expect(created.screenshotPath).toBeNull();
+    expect(created.context.splitFromStepId).toBe(steps[2]!.id);
+    expect(stepsRepo.get(steps[0]!.id)!.workflowState).toBe('edited');
+  });
+
+  it('批量应用：建议引用重叠步骤时整批拒绝，不写入任何一步', () => {
+    const { service, stepsRepo, steps } = makeHarness();
+    const mergeA: AiOrganizeSuggestion = {
+      id: 'sug_merge_000010',
+      kind: 'merge',
+      stepIds: [steps[0]!.id, steps[1]!.id],
+      title: '合并 A',
+      description: '合并 A 描述。',
+      reason: '测试',
+      confidence: 'high',
+    };
+    const mergeB: AiOrganizeSuggestion = {
+      id: 'sug_merge_000011',
+      kind: 'merge',
+      stepIds: [steps[1]!.id, steps[2]!.id],
+      title: '合并 B',
+      description: '合并 B 描述。',
+      reason: '测试',
+      confidence: 'medium',
+    };
+    expectCode(
+      () =>
+        service.applyOrganizeBatch({
+          tutorialId: 'tut_000000000001',
+          suggestions: [mergeA, mergeB],
+          baseRevisions: { [steps[0]!.id]: 1, [steps[1]!.id]: 1, [steps[2]!.id]: 1 },
+        }),
+      'VALIDATION_FAILED',
+    );
+    const after = stepsRepo.listActive('tut_000000000001');
+    expect(after.map((step) => step.id)).toEqual(steps.map((step) => step.id));
+    expect(after.map((step) => step.revision)).toEqual([1, 1, 1]);
+    expect(after.map((step) => step.title)).toEqual(['步骤 1', '步骤 2', '步骤 3']);
+  });
+
+  it('批量应用：后续建议版本冲突时整批回滚，前面的建议也不生效', () => {
+    const { service, stepsRepo, steps, db } = makeHarness();
+    const merge: AiOrganizeSuggestion = {
+      id: 'sug_merge_000020',
+      kind: 'merge',
+      stepIds: [steps[0]!.id, steps[1]!.id],
+      title: '打开设置并选择外观',
+      description: '合并后的描述。',
+      reason: '相邻步骤',
+      confidence: 'high',
+    };
+    const split: AiOrganizeSuggestion = {
+      id: 'sug_split_000020',
+      kind: 'split',
+      stepId: steps[2]!.id,
+      firstTitle: '切换主题',
+      firstDescription: '选择主题。',
+      secondTitle: '确认修改',
+      secondDescription: '点击确定保存。',
+      reason: '正文包含两个动作',
+      confidence: 'medium',
+    };
+    expectCode(
+      () =>
+        service.applyOrganizeBatch({
+          tutorialId: 'tut_000000000001',
+          suggestions: [merge, split],
+          baseRevisions: { [steps[0]!.id]: 1, [steps[1]!.id]: 1, [steps[2]!.id]: 9 },
+        }),
+      'DB_VERSION_CONFLICT',
+    );
+    const after = stepsRepo.listActive('tut_000000000001');
+    expect(after).toHaveLength(3);
+    expect(after.map((step) => step.id)).toEqual(steps.map((step) => step.id));
+    expect(after.map((step) => step.revision)).toEqual([1, 1, 1]);
+    expect(after.map((step) => step.title)).toEqual(['步骤 1', '步骤 2', '步骤 3']);
+    expect(stepsRepo.get(steps[1]!.id)!.mergedIntoStepId).toBeNull();
+    expect(db.prepare('SELECT COUNT(*) AS n FROM step_revisions').get() as { n: number }).toEqual({ n: 0 });
+  });
 });

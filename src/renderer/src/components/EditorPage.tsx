@@ -18,11 +18,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import type {
-  AiOrganizeApplyResult,
-  AiOrganizeSuggestion,
+  AiOrganizeBatchApplyResult,
   AiJobProgress,
   AiSettingsView,
   AnnotationJson,
+  DeepDraftApplyResult,
   RichTextDoc,
   SensitiveReview,
   Step,
@@ -605,30 +605,29 @@ export function EditorPage(): ReactNode {
     setDeepDraftOpen(true);
   }
 
-  function handleDeepDraftStepApplied(updated: Step): void {
-    replaceStepInList(updated);
-    if (selectedIdRef.current === updated.id) {
-      baseRef.current = updated;
-      const current = draftRef.current;
-      if (current) {
-        const first = effectiveImages(updated)[0];
-        setDraftBoth({
-          title: updated.title,
-          rich: updated.richText,
-          annotation: first?.annotation ?? updated.annotation,
-        });
-      }
-      dirtyRef.current = false;
-      setSavedAt(Date.now());
-      setSaveState('saved');
+  function handleDeepDraftApplied(applied: DeepDraftApplyResult): void {
+    setDeepDraftOpen(false);
+    applySteps(applied.steps);
+    syncMetaFromServer(applied.tutorial);
+    const currentId = selectedIdRef.current;
+    const nextStep = applied.steps.find((item) => item.id === currentId) ?? applied.steps[0] ?? null;
+    if (nextStep) {
+      loadStep(nextStep);
+    } else {
+      baseRef.current = null;
+      setSelectedBoth(null);
+      setDraftBoth(null);
     }
     setNotice({
       tone: 'success',
-      text: `已应用 AI 深度初稿到「${updated.title}」，旧版本保留在历史记录中。请核对后重新确认本步。`,
+      text:
+        `已应用所选的 ${applied.appliedStepIds.length} 步 AI 建议` +
+        `${applied.metaApplied ? '，并更新了教程标题与简介' : ''}。` +
+        '旧版本保留在历史记录中，受影响步骤已退回“已编辑”，请核对后重新确认。',
     });
   }
 
-  function handleOrganizeApplied(applied: AiOrganizeApplyResult, suggestion: AiOrganizeSuggestion): void {
+  function handleOrganizeApplied(applied: AiOrganizeBatchApplyResult): void {
     setOrganizeOpen(false);
     applySteps(applied.steps);
     syncMetaFromServer(applied.tutorial);
@@ -641,11 +640,9 @@ export function EditorPage(): ReactNode {
       baseRef.current = null;
       setDraftBoth(null);
     }
-    const kindText =
-      suggestion.kind === 'merge' ? '合并步骤' : suggestion.kind === 'split' ? '拆分步骤' : '补全步骤';
     setNotice({
       tone: 'success',
-      text: `已应用 AI 整理建议（${kindText}）。受影响的步骤已标记为“已编辑”并保留历史版本，请检查后重新确认。`,
+      text: `已应用 ${applied.appliedCount} 条 AI 整理建议。受影响的步骤已标记为“已编辑”并保留历史版本，请检查后重新确认。`,
     });
   }
 
@@ -879,13 +876,31 @@ export function EditorPage(): ReactNode {
     setBusy('confirm');
     setError(null);
     try {
-      const updated = await unwrap(api.steps.confirm(currentBase.id, currentBase.revision));
-      replaceStepInList(updated);
-      if (selectedIdRef.current === updated.id) baseRef.current = updated;
-      setNotice({
-        tone: 'success',
-        text: `第 ${currentBase.orderIndex + 1} 步已确认。确认后仍可继续编辑，但任何改动都会自动退回“已编辑”，需要重新确认。`,
-      });
+      const updated = await unwrap(api.steps.confirmWithReview(currentBase.id, currentBase.revision));
+      applySteps(stepsRef.current.map((item) => (item.id === updated.id ? updated : item)));
+      const list = stepsRef.current;
+      const index = list.findIndex((item) => item.id === updated.id);
+      const following = [...list.slice(index + 1), ...list.slice(0, index)].find(
+        (item) => item.id !== updated.id && item.workflowState !== 'confirmed',
+      );
+      const sensitiveText = sensitiveLabel(updated.sensitiveReview);
+      if (following) {
+        loadStep(following);
+        setNotice({
+          tone: 'success',
+          text: `第 ${index + 1} 步已确认，并自动记录敏感自查为“${sensitiveText}”。已跳到下一步未确认的步骤，修改后仍可再次确认。`,
+        });
+      } else {
+        if (selectedIdRef.current === updated.id) {
+          baseRef.current = updated;
+          setSavedAt(updated.updatedAt);
+          setSaveState('saved');
+        }
+        setNotice({
+          tone: 'success',
+          text: `第 ${index + 1} 步已确认，并自动记录敏感自查为“${sensitiveText}”。所有步骤均已确认，可以预检并导出；任何后续改动都会退回“已编辑”。`,
+        });
+      }
     } catch (confirmError) {
       if (isApiError(confirmError) && confirmError.detail) {
         const rawMessages = (confirmError.detail as { messages?: unknown }).messages;
@@ -1334,7 +1349,10 @@ export function EditorPage(): ReactNode {
   }
 
   const confirmedCount = steps.filter((item) => item.workflowState === 'confirmed').length;
-  const masksInDraft = draft?.annotation.shapes.filter((shape) => shape.type === 'mosaic').length ?? 0;
+  const hasAnyMosaic = selectedImages.some((image) => {
+    const annotation = image.id === activeImageId ? draft?.annotation : image.annotation;
+    return annotation?.shapes.some((shape) => shape.type === 'mosaic') ?? false;
+  });
   const sensitiveNow: SensitiveReview = selectedStep?.sensitiveReview ?? 'unchecked';
   const plainLength = draft ? draftPlainText(draft).length : 0;
   const titleSourceNow = tutorial.titleSource;
@@ -1414,7 +1432,7 @@ export function EditorPage(): ReactNode {
             className="btn ghost small"
             onClick={() => void openAiHub('inspect')}
             disabled={busy !== null || editingLocked || steps.length === 0}
-            title="让 AI 检查问题（只读）或整理步骤（逐条确认后应用）。"
+            title="让 AI 检查问题（只读）或整理步骤（勾选后一次应用）。"
             data-testid="open-ai-inspect"
           >
             <Sparkles size={14} aria-hidden="true" />
@@ -1439,19 +1457,6 @@ export function EditorPage(): ReactNode {
           >
             <Download size={14} aria-hidden="true" />
             预检与导出
-          </button>
-          <button
-            type="button"
-            className="btn primary small"
-            onClick={() => void confirmSelected()}
-            disabled={
-              opDisabled ||
-              !selectedStep ||
-              (selectedStep.workflowState === 'confirmed' && saveState === 'saved')
-            }
-          >
-            <CheckCircle2 size={14} aria-hidden="true" />
-            {selectedStep?.workflowState === 'confirmed' && saveState === 'saved' ? '本步已确认' : '确认本步'}
           </button>
         </div>
       </div>
@@ -1914,53 +1919,87 @@ export function EditorPage(): ReactNode {
               </div>
               <div className="ed2-sensitive">
                 <div className="ed2-card-subtitle">敏感信息自查</div>
-                <div className="ed2-sensitive-grid" role="group" aria-label="敏感信息自查">
-                  <button
-                    type="button"
-                    className={`btn ghost small${sensitiveNow === 'unchecked' ? ' is-active' : ''}`}
-                    aria-pressed={sensitiveNow === 'unchecked'}
-                    onClick={() => void setSensitive('unchecked')}
-                    disabled={opDisabled}
-                  >
-                    未检查
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn ghost small${sensitiveNow === 'none' ? ' is-active' : ''}`}
-                    aria-pressed={sensitiveNow === 'none'}
-                    onClick={() => void setSensitive('none')}
-                    disabled={opDisabled || masksInDraft > 0}
-                    title={
-                      masksInDraft > 0
-                        ? '截图上存在马赛克区域时，不能声明“无敏感信息”。'
-                        : '我确认本步截图与文字不包含密码等敏感信息。'
-                    }
-                  >
-                    无敏感信息
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn ghost small${sensitiveNow === 'masked' ? ' is-active' : ''}`}
-                    aria-pressed={sensitiveNow === 'masked'}
-                    onClick={() => void setSensitive('masked')}
-                    disabled={opDisabled || masksInDraft === 0}
-                    title={
-                      masksInDraft === 0
-                        ? '请先在截图上添加马赛克遮挡，再标记为“已打码”。'
-                        : '截图上已存在马赛克遮挡。'
-                    }
-                  >
-                    已打码
-                  </button>
-                </div>
-                <p className="muted small">
-                  当前：{sensitiveLabel(sensitiveNow)} · 已添加马赛克 {masksInDraft}{' '}
-                  处。修改内容后需重新自查。
+                <p className="ed2-sensitive-current">
+                  当前：{sensitiveLabel(sensitiveNow)}
+                  {hasAnyMosaic ? '（截图中已有马赛克遮挡）' : '（截图中没有马赛克遮挡）'}
                 </p>
+                <p className="muted small">
+                  确认本步时会先保存修改，再按截图自动记录自查结论：有马赛克遮挡记为“已打码”，否则记为“无敏感信息”。
+                  修改截图或标注后会回到“未检查”，需要重新确认。
+                </p>
+                {sensitiveNow !== 'unchecked' && (
+                  <details className="ed2-recheck">
+                    <summary>重新自查（修改归类）</summary>
+                    <div className="ed2-sensitive-grid" role="group" aria-label="重新自查敏感信息归类">
+                      <button
+                        type="button"
+                        className="btn ghost small"
+                        aria-pressed={false}
+                        onClick={() => void setSensitive('unchecked')}
+                        disabled={opDisabled}
+                      >
+                        未检查
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn ghost small${sensitiveNow === 'none' ? ' is-active' : ''}`}
+                        aria-pressed={sensitiveNow === 'none'}
+                        onClick={() => void setSensitive('none')}
+                        disabled={opDisabled || hasAnyMosaic}
+                        title={
+                          hasAnyMosaic
+                            ? '截图上存在马赛克区域时，不能声明“无敏感信息”。'
+                            : '我确认本步截图与文字不包含密码等敏感信息。'
+                        }
+                      >
+                        无敏感信息
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn ghost small${sensitiveNow === 'masked' ? ' is-active' : ''}`}
+                        aria-pressed={sensitiveNow === 'masked'}
+                        onClick={() => void setSensitive('masked')}
+                        disabled={opDisabled || !hasAnyMosaic}
+                        title={
+                          !hasAnyMosaic
+                            ? '请先在截图上添加马赛克遮挡，再标记为“已打码”。'
+                            : '截图上已存在马赛克遮挡。'
+                        }
+                      >
+                        已打码
+                      </button>
+                    </div>
+                    <p className="muted small">改变自查归类会让本步退回“已编辑”，需要重新确认。</p>
+                  </details>
+                )}
               </div>
-              <p className="muted small">
-                完成自查后，使用顶部“确认本步”；服务端会重新校验标题、正文与截图。
+              <button
+                type="button"
+                className="btn primary ed2-confirm-main"
+                onClick={() => void confirmSelected()}
+                disabled={
+                  opDisabled ||
+                  !selectedStep ||
+                  (selectedStep.workflowState === 'confirmed' && saveState === 'saved')
+                }
+                data-testid="confirm-step"
+              >
+                <CheckCircle2 size={15} aria-hidden="true" />
+                {selectedStep.workflowState === 'confirmed' && saveState === 'saved'
+                  ? '本步已确认'
+                  : hasAnyMosaic
+                    ? '确认本步（已打码）'
+                    : '确认本步（无敏感信息）'}
+              </button>
+              <p className="muted small ed2-confirm-hint">
+                一次点击完成：保存当前内容 → 按截图记录敏感自查结论 →
+                服务端校验并确认；成功后自动跳到下一步未确认的步骤。
               </p>
+              {selectedStep.workflowState === 'confirmed' && saveState === 'saved' && (
+                <p className="muted small">
+                  已确认的步骤仍可继续编辑；任何改动都会退回“已编辑”，需要重新确认。
+                </p>
+              )}
             </section>
           )}
 
@@ -2102,8 +2141,7 @@ export function EditorPage(): ReactNode {
           setDeepDraftOpen(false);
           void selectStep(stepId);
         }}
-        onStepApplied={handleDeepDraftStepApplied}
-        onTutorialChanged={(next) => syncMetaFromServer(next)}
+        onApplied={handleDeepDraftApplied}
       />
 
       <Modal

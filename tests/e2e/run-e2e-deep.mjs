@@ -3,9 +3,9 @@
 // 运行前：npm run build（或设置 WR_E2E_EXE 指向打包后的 WindowRecipe.exe）
 // 运行：  npm run test:e2e:deep
 //
-// 覆盖：深度成稿默认整篇范围且默认不发送截图；文本建议不修改数据库；
-//       逐条人工确认应用标题/简介/步骤并保留旧版本；当前步骤范围 + 明示同意后逐张发送结果截图；
-//       AI 失败不改教程；每步多图：添加图片 → 状态回退 → 前移 → 删除（确认）与校验。
+// 覆盖：深度成稿 v2（教程理解简报 → 可选视觉观察 → 分批撰稿 → 质量检查）；
+//       默认整篇范围且默认不发送截图；补充说明透传；默认全选、勾选后一次应用并保留旧版本；
+//       当前步骤范围 + 明示同意后发送结果截图；AI 失败不改教程；每步多图：添加 → 前移 → 删除（确认）。
 import { _electron as electron } from 'playwright';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -77,17 +77,20 @@ const server = http.createServer(async (req, res) => {
     userText.includes('测试图') ||
     system.includes('连接测试') ||
     system.toLowerCase().includes('connectivity');
-  const isObserve = !isHandshake && system.includes('桌面截图观察员');
-  const isDeep = !isHandshake && !isObserve && system.includes('桌面软件教程作者');
+  const isObserve = !isHandshake && system.includes('截图观察员');
+  const isBrief = !isHandshake && !isObserve && system.includes('教程结构编辑');
+  const isDeep = !isHandshake && !isObserve && !isBrief && system.includes('桌面软件教程作者');
   const record = {
     at: Date.now(),
-    kind: isHandshake ? 'handshake' : isObserve ? 'observe' : isDeep ? 'deep' : 'other',
+    kind: isHandshake ? 'handshake' : isObserve ? 'observe' : isBrief ? 'brief' : isDeep ? 'deep' : 'other',
     model: body.model ?? null,
     auth: req.headers.authorization ? 'present' : 'missing',
     imageCount,
     responseFormat: body.response_format?.type ?? null,
     requestStepIds: [],
     observationAttached: 0,
+    authorNote: null,
+    batchStepIds: [],
   };
   mock.requests.push(record);
   if (mock.failDeep && isDeep) {
@@ -98,8 +101,16 @@ const server = http.createServer(async (req, res) => {
   if (isHandshake) {
     content = JSON.stringify({ ok: true });
   } else if (isObserve) {
-    content = '截图观察（mock）：画面里可见教程步骤的界面与操作结果。';
-  } else if (isDeep) {
+    content = JSON.stringify({
+      window: '设置窗口',
+      visible: ['示例窗口的确认按钮'],
+      state: '界面显示操作完成后的状态。',
+      targets: ['确认按钮'],
+      annotations: '高亮标注覆盖确认按钮附近。',
+      uncertain: [],
+      summary: '截图观察（mock）：画面里可见示例窗口与操作结果，确认按钮附近有标注。',
+    });
+  } else if (isBrief) {
     let payload = {};
     try {
       payload = JSON.parse(userText);
@@ -107,21 +118,55 @@ const server = http.createServer(async (req, res) => {
       /* 空 */
     }
     const steps = Array.isArray(payload.steps) ? payload.steps : [];
-    record.requestStepIds = steps.filter((s) => s?.inScope).map((s) => s.id);
-    record.observationAttached = steps.filter((s) => s?.image).length;
+    const inScope = steps.filter((s) => s?.inScope);
+    record.requestStepIds = inScope.map((s) => s.id);
+    record.batchStepIds = inScope.map((s) => s.id);
+    record.observationAttached = steps.filter((s) => s?.observation).length;
+    record.authorNote = typeof payload.authorNote === 'string' ? payload.authorNote : null;
+    content = JSON.stringify({
+      goal: `教程简报（mock）：${String(payload.current?.title ?? '教程').slice(0, 60)}的目标是让读者按步骤完成操作并核对结果。`,
+      audience: '需要按步骤完成同类操作的新手用户',
+      prerequisites: ['准备好教程中使用的软件与示例数据'],
+      stages: [
+        {
+          title: '主要操作阶段',
+          purpose: '按顺序完成步骤并验证结果',
+          stepIds: inScope.map((s) => s.id),
+        },
+      ],
+      structureNotes: ['部分步骤可能缺少清晰的结果描述'],
+      terminology: [
+        { term: '设置窗口', meaning: '用于操作和确认的窗口' },
+        { term: '确认按钮', meaning: '提交当前修改的按钮' },
+        { term: '步骤结果', meaning: '完成步骤后应看到的界面变化' },
+      ],
+    });
+  } else if (isDeep) {
+    let payload = {};
+    try {
+      payload = JSON.parse(userText);
+    } catch {
+      /* 空 */
+    }
+    const steps = Array.isArray(payload.batchSteps) ? payload.batchSteps : [];
+    record.requestStepIds =
+      Array.isArray(payload.batch?.stepIds) && payload.batch.stepIds.length > 0
+        ? payload.batch.stepIds
+        : steps.map((s) => s.id);
+    record.batchStepIds = steps.map((s) => s.id);
+    record.observationAttached = steps.filter((s) => s?.observation).length;
+    record.authorNote = typeof payload.authorNote === 'string' ? payload.authorNote : null;
     content = JSON.stringify({
       tutorialTitle: `深度成稿：${String(payload.current?.title ?? '教程').slice(0, 60)}`,
       tutorialSummary: `基于整篇上下文重写：${String(payload.current?.summary ?? '按步骤完成操作').slice(0, 200)}`,
-      steps: steps
-        .filter((s) => s?.inScope)
-        .map((s) => ({
-          stepId: s.id,
-          title: `深度建议：${String(s.currentTitle ?? '步骤').slice(0, 60)}`,
-          description: `结合上下文重写：${String(s.currentText ?? '').slice(0, 300)}${
-            s.image ? '（已参考截图观察）' : ''
-          }`,
-          tip: s.image ? '请核对截图中的关键区域' : null,
-        })),
+      steps: steps.map((s) => ({
+        stepId: s.id,
+        title: `深度建议：${String(s.currentTitle ?? '步骤').slice(0, 60)}`,
+        description: `结合上下文重写：${String(s.currentText ?? '').slice(0, 120)}${
+          s.observation ? '（已参考截图观察）' : ''
+        }`,
+        tip: s.observation ? '请核对截图中的关键区域' : null,
+      })),
     });
   } else {
     content = JSON.stringify({ items: [], title: 'mock', summary: 'mock', ok: true });
@@ -305,20 +350,52 @@ try {
     (await page.getByRole('radio', { name: /整篇教程/ }).getAttribute('aria-checked')) === 'true',
     '默认范围是整篇教程',
   );
+  check(
+    (await page.locator('[data-testid="ai-deep-note"]').count()) === 1 &&
+      (await page.locator('.modal-card').innerText()).includes('勾选后一次应用'),
+    '深度成稿提供可选补充说明输入，并说明勾选后一次应用',
+  );
 
-  phase('文本模式：整篇建议不修改教程');
+  phase('文本模式 v2：补充说明 + 教程简报 + 分批成稿；默认全选，不修改教程');
+  await page
+    .locator('[data-testid="ai-deep-note"]')
+    .fill('面向第一次配置 Python 环境的新同学，请说明每步的作用和应看到的结果。');
   let beforeRequests = mock.requests.length;
   await page.locator('[data-testid="ai-deep-run"]').click();
-  await page.locator('[data-testid="ai-deep-result"]').waitFor({ state: 'visible', timeout: 20000 });
+  await page.locator('[data-testid="ai-deep-result"]').waitFor({ state: 'visible', timeout: 30000 });
   let reqs = mock.requests.slice(beforeRequests);
+  const briefReq = reqs.find((r) => r.kind === 'brief');
+  const composeReqs = reqs.filter((r) => r.kind === 'deep');
   check(
-    reqs.length === 1 && reqs[0].kind === 'deep' && reqs[0].imageCount === 0,
-    '未同意时只发出 1 次文本深度请求，不带任何截图',
+    reqs.length === 3 &&
+      briefReq &&
+      composeReqs.length === 2 &&
+      reqs.every((r) => r.kind !== 'observe' && r.imageCount === 0),
+    '未同意截图时：1 次教程理解简报 + 2 次分批撰稿（6+2），不发送截图',
   );
-  check(reqs[0].requestStepIds.length === beforeAll.steps.length, '整篇范围把全部步骤交给模型理解上下文');
+  check(
+    briefReq.requestStepIds.length === beforeAll.steps.length &&
+      briefReq.authorNote &&
+      briefReq.authorNote.includes('新同学'),
+    '简报请求覆盖整篇教程的全部步骤，并原样携带用户补充说明',
+  );
+  check(
+    composeReqs.map((r) => r.batchStepIds.length).join(',') === '6,2' &&
+      composeReqs.every(
+        (r) => r.authorNote && r.authorNote.includes('新同学') && r.observationAttached === 0,
+      ),
+    '8 步按 6+2 分批成稿，每批共享同一补充说明且无截图观察',
+  );
   check(
     (await page.locator('[data-testid="ai-deep-card"]').count()) === beforeAll.steps.length,
     '返回与实际步骤数一致的逐条建议',
+  );
+  const briefText = await page.locator('[data-testid="ai-deep-brief"]').innerText();
+  check(
+    briefText.includes('教程简报（mock）') &&
+      briefText.includes('主要操作阶段') &&
+      briefText.includes('设置窗口'),
+    '结果中展示 AI 对教程的整体理解简报（目标、阶段、术语表）',
   );
   check((await details(id)).tutorial.title === beforeAll.title, '只给建议阶段不改教程标题');
   check(
@@ -330,52 +407,93 @@ try {
     resultText.includes('未发送截图') && resultText.includes('mock-text'),
     '结果区标明使用文本模型且未发送截图',
   );
+  const selectAllBox = page.locator('[data-testid="ai-deep-select-all"]');
+  const stepBoxes = page.locator('[data-testid^="ai-deep-select-stp_"]');
+  check(
+    (await selectAllBox.isChecked()) &&
+      (await stepBoxes.count()) === beforeAll.steps.length &&
+      (await stepBoxes.evaluateAll((els) => els.every((el) => el.checked))),
+    'AI 返回后每一步建议默认勾选“采用这一步”',
+  );
+  check(
+    (await page.locator('[data-testid="ai-deep-select-meta"]').isChecked()) &&
+      (await page.locator('[data-testid="ai-deep-apply-selected"]').innerText()).includes(
+        `应用所选（${beforeAll.steps.length + 1} 项）`,
+      ),
+    '默认同时勾选标题/简介，底部只保留一个“应用所选”批量按钮',
+  );
+  await sleep(450);
   await shot('deep-01-text-suggestions.png');
 
-  phase('逐条人工确认应用标题/简介/第 1 步');
-  await page.locator('[data-testid="ai-deep-apply-meta"]').click();
-  await until(
-    () => details(id),
-    (d) => d.tutorial.title.startsWith('深度成稿：') && d.tutorial.summary.includes('基于整篇上下文重写'),
-    '标题与简介应用成功',
-  );
-  let afterMeta = await details(id);
+  phase('减少点击：勾选标题/简介与前两步，底部一次应用（无逐条弹窗）');
+  const nativeDialogs = [];
+  const onDialog = async (dialog) => {
+    nativeDialogs.push(dialog.message());
+    await dialog.accept();
+  };
+  page.on('dialog', onDialog);
+  const requestsAtApply = mock.requests.length;
+  await selectAllBox.uncheck();
   check(
-    afterMeta.tutorial.titleSource === 'manual' && afterMeta.tutorial.summarySource === 'manual',
-    '人工确认应用后标题/简介来源记为人工编辑',
+    (await page.locator('[data-testid="ai-deep-apply-selected"]').innerText()).includes('应用所选（0 项）') &&
+      (await page.locator('[data-testid="ai-deep-apply-selected"]').isDisabled()),
+    '取消全选后应用数量为 0，按钮禁用',
   );
-  const firstBefore = afterMeta.steps[0];
-  page.once('dialog', (dialog) => dialog.accept());
-  await page.locator('[data-testid="ai-deep-apply-step"]').first().click();
-  await until(
-    () => details(id),
-    (d) => d.steps[0].title.startsWith('深度建议：') && d.steps[0].revision === firstBefore.revision + 1,
-    '第 1 步建议应用成功',
+  await page.locator('[data-testid="ai-deep-select-meta"]').check();
+  await page.locator(`[data-testid="ai-deep-select-${beforeAll.steps[0].id}"]`).check();
+  await page.locator(`[data-testid="ai-deep-select-${beforeAll.steps[1].id}"]`).check();
+  check(
+    (await page.locator('[data-testid="ai-deep-apply-selected"]').innerText()).includes('应用所选（3 项）'),
+    '勾选标题/简介与前两步后，一次应用数量为 3 项',
   );
-  afterMeta = await details(id);
+  await page.locator('[data-testid="ai-deep-apply-selected"]').click();
+  await page.locator('[data-testid="ai-deep-dialog"]').waitFor({ state: 'detached', timeout: 15000 });
+  page.off('dialog', onDialog);
+  check(nativeDialogs.length === 0, '一次应用全程不弹出任何逐条系统确认框');
+  check(mock.requests.length === requestsAtApply, '应用本身不调用 AI（无额外模型请求）');
+  const afterMeta = await details(id);
+  check(
+    afterMeta.tutorial.title.startsWith('深度成稿：') &&
+      afterMeta.tutorial.summary.includes('基于整篇上下文重写') &&
+      afterMeta.tutorial.titleSource === 'manual' &&
+      afterMeta.tutorial.summarySource === 'manual',
+    '一次确认后标题与简介更新，来源记为人工编辑',
+  );
   const appliedStep = afterMeta.steps[0];
   check(
     appliedStep.plainText.includes('结合上下文重写') &&
       appliedStep.workflowState === 'edited' &&
       appliedStep.textSource === 'manual' &&
-      appliedStep.confirmedAt === null,
-    '应用单步建议后进入已编辑、人工来源、待重新确认，旧版归档',
+      appliedStep.confirmedAt === null &&
+      appliedStep.revision === beforeAll.steps[0].revision + 1 &&
+      afterMeta.steps[1].revision === beforeAll.steps[1].revision + 1,
+    '一次应用选中的前两步：进入已编辑、人工来源、待重新确认，版本各 +1',
   );
   check(
     afterMeta.steps
-      .slice(1)
+      .slice(2)
       .every(
         (step, i) =>
-          step.revision === beforeAll.steps[i + 1].revision && step.title === beforeAll.steps[i + 1].title,
+          step.revision === beforeAll.steps[i + 2].revision && step.title === beforeAll.steps[i + 2].title,
       ),
-    '未逐条确认的其他步骤保持不变',
+    '未勾选的其他步骤保持不变',
+  );
+  const revisions = await call('steps.listRevisions', beforeAll.steps[0].id);
+  check(
+    revisions.some((revision) => revision.title === beforeAll.steps[0].title),
+    '应用前的旧版本已归档到步骤历史，可回滚',
   );
   await sleep(400);
   await shot('deep-02-applied.png');
 
-  phase('当前步骤 + 明示同意发送截图');
+  phase('当前步骤 + 明示同意发送截图 + 补充说明透传');
+  await page.locator('[data-testid="open-ai-write"]').click();
+  await page.locator('[data-testid="ai-hub-write"]').waitFor({ state: 'visible', timeout: 8000 });
+  await page.locator('[data-testid="hub-deep-draft"]').click();
+  await page.locator('[data-testid="ai-deep-dialog"]').waitFor({ state: 'visible' });
   await page.getByRole('radio', { name: /仅当前步骤/ }).click();
   await page.locator('[data-testid="ai-deep-allow-images"]').check();
+  await page.locator('[data-testid="ai-deep-note"]').fill('请重点核对截图中 PowerShell 窗口显示的结果。');
   beforeRequests = mock.requests.length;
   await page.locator('[data-testid="ai-deep-run"]').click();
   await until(
@@ -386,18 +504,36 @@ try {
   );
   reqs = mock.requests.slice(beforeRequests);
   const observeReq = reqs.find((r) => r.kind === 'observe');
+  const visionBriefReq = reqs.find((r) => r.kind === 'brief');
   const deepVisionReq = reqs.find((r) => r.kind === 'deep');
   check(
     observeReq && observeReq.imageCount === 1 && deepVisionReq && deepVisionReq.requestStepIds.length === 1,
     '仅发送当前步骤的 1 张结果截图给视觉模型，且深度请求只覆盖当前步骤',
   );
-  check(deepVisionReq.observationAttached === 1, '视觉观察记录随深度请求一起交给文本模型');
+  check(
+    reqs.length === 3 &&
+      reqs.filter((r) => r.kind === 'deep').length === 1 &&
+      visionBriefReq &&
+      deepVisionReq &&
+      visionBriefReq.authorNote &&
+      visionBriefReq.authorNote.includes('PowerShell 窗口') &&
+      deepVisionReq.authorNote &&
+      deepVisionReq.authorNote.includes('PowerShell 窗口'),
+    '视觉成稿依次：观察 1 次 → 当前步骤简报 → 成稿 1 次，补充说明透传到简报与成稿',
+  );
+  check(
+    visionBriefReq.observationAttached === 1 && deepVisionReq.observationAttached === 1,
+    '结构化截图观察同时进入教程简报与成稿请求',
+  );
   check(
     (await page.locator('[data-testid="ai-deep-card"]').count()) === 1,
     '仅当前步骤模式只显示 1 条步骤建议',
   );
-  const visionResult = await page.locator('[data-testid="ai-deep-result"]').innerText();
-  check(visionResult.includes('已参考截图观察'), '返回的建议明确体现参考了截图观察');
+  const visionResult = (await page.locator('[data-testid="ai-deep-result"]').textContent()) ?? '';
+  check(
+    visionResult.includes('已参考截图观察') && visionResult.includes('截图观察（mock）'),
+    '返回的建议明确体现参考了截图观察，并可展开查看观察内容',
+  );
   await sleep(400);
   await shot('deep-03-vision-suggestion.png');
 

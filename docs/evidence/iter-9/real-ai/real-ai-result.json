@@ -1,0 +1,127 @@
+{
+  "settingsInitial": {
+    "ready": true,
+    "enabled": true,
+    "serviceName": "WindowRecipe 内置 AI",
+    "model": "deepseek-flash",
+    "visionModel": "deepseek-flash",
+    "baseUrl": "https://47.86.230.101.sslip.io/v1",
+    "visionEnabled": false,
+    "reason": null
+  },
+  "testConnectionMs": 541,
+  "lastTest": {
+    "ok": true,
+    "message": "内置 AI 服务连接成功（538 ms），模型 deepseek-flash。",
+    "at": 1797848612181
+  },
+  "quickDraft": {
+    "ms": 3031,
+    "status": "completed",
+    "fields": {
+      "tutorialId": "tut_4m1s2eea1ygw",
+      "jobId": "run_6sn9qmx1cmf8",
+      "phase": "draft",
+      "status": "completed",
+      "total": 2,
+      "done": 2,
+      "succeeded": 2,
+      "fallback": 0,
+      "message": "AI 初稿已更新 2 步，请逐条核对。",
+      "updatedAt": 1797848619758
+    }
+  },
+  "quickDraftChangedSteps": [
+    "stp_6xr3ss6i8guw",
+    "stp_n282mrjcy3fy"
+  ],
+  "quickRuns": [
+    {
+      "kind": "cover",
+      "status": "completed",
+      "model": "deepseek-flash",
+      "succeeded": 0,
+      "fallback": 0,
+      "latencyMs": 829
+    },
+    {
+      "kind": "draft",
+      "status": "completed",
+      "model": "deepseek-flash",
+      "succeeded": 2,
+      "fallback": 0,
+      "latencyMs": 1390
+    }
+  ],
+  "deepText": {
+    "ms": 10719,
+    "excerpt": "先理解整篇教程并整理成简报，再结合可选的结构化截图观察分批撰写，最后检查空泛、重复与占位内容；有问题的步骤自动修正一次，仍不合格则跳过并保留原文。 整篇教程（2 步） 仅当前步骤（第 1 步） 允许本次生成借助 AI 理解截图（可选） 尚未在「AI 助手」中开启「允许 AI 理解截图」；本次只能基于文字生成。开启后可在每次生成时单独勾选授权，可提升图文一致性。 补充说明（可选，最多 500 字） 已生成 2 条步骤建议 · 文本模型 deepseek-flash · 未发送截图 · 18:23 未同意发送截图，本次仅依据文字与操作摘要生成。 AI 对教程的理解简报（先看是否准确，可修改补充说明后重新生成） 教程目标：让读者在软件中打开内置 AI 助手面板并启用「真实 AI 成稿」功能，为让助手参与内容生成做准备。 适用读者：初次使用该软件内置 AI 助手、希望用其辅助内容成稿的普通用户。 前置条件： 已安装并启动教程所述软件（原文未说明具体软件名称与版本）。 已具备可调用内置 AI 助手的账号或功能权限（原文未说明，需作者确认）。 阶段划分： 开启内置 AI 助手并启用成稿功能（第 1、2 步） 先打开内置 AI 助手面板，再在该面板中启用「真实 AI 成稿」开关，使助手具备参与成稿的能力。 结构观察： 两个步骤的正文均为「执行手动补录操作：……」这类占位表述，缺少可照做的具体操作（点击哪个入口、开关在何处），需要补充为可执行指令。 标题与简介称「完成真实成稿」，但现有步骤止于启用开关，没有任何步骤说明生成、撰写或产出成稿的动作与结果，需确认是否缺少步骤或在结尾补充结果说明。 "
+  },
+  "deepRuns": [
+    {
+      "kind": "deep_draft",
+      "status": "completed",
+      "model": "deepseek-flash",
+      "latencyMs": 10250
+    },
+    {
+      "kind": "cover",
+      "status": "completed",
+      "model": "deepseek-flash",
+      "latencyMs": 829
+    },
+    {
+      "kind": "draft",
+      "status": "completed",
+      "model": "deepseek-flash",
+      "latencyMs": 1390
+    }
+  ],
+  "deepVision": {
+    "ms": 31555,
+    "excerpt": "先理解整篇教程并整理成简报，再结合可选的结构化截图观察分批撰写，最后检查空泛、重复与占位内容；有问题的步骤自动修正一次，仍不合格则跳过并保留原文。 整篇教程（2 步） 仅当前步骤（第 1 步） 允许本次生成借助 AI 理解截图（可选） 每步最多发送第一张结果截图（已包含标注/马赛克，不含操作前帧）；不勾选则仅依据文字生成。开启后能核对界面、按钮与结果，通常更贴合实际画面。 补充说明（可选，最多 500 字） 已生成 1 条步骤建议 · 文本模型 deepseek-flash · 视觉模型 deepseek-flash · 已发送 1 张截图 · 18:24 AI 对教程的理解简报（先看是否准确，可修改补充说明后重新生成） 教程目标：指导读者在软件中打开内置 AI 助手并启用真实 AI 成稿功能，完成从开启工具到参与内容生成的流程。 适用读者：需要在软件中借助内置 AI 助手生成内容成稿的初学或普通用户。 前置条件： 使用环境为 Windows（截图显示 Windows PowerShell） 软件中已具备“内置 AI 助手”功能，并已进入可操作的项目或文档环境 若按截图中的命令操作，需要可用的 Python、相关命令及可激活的虚拟环境 阶段划分： 打开内置 AI 助手（第 1 步） 按文字说明进入内置 AI 助手面板，为后续启用成稿功能做准备；但截图实际显示的是 PowerShell 虚拟环境与依赖安装过程，两者对应关系需确认。 启用真实 AI 成稿（第 2 步） 在已打开助手的前提下启用真实 AI 成稿功能；该步骤不在本次改写范围内，且缺少截图与具体操作说明。 结构观察： 步骤1标题与文字为“打开内置 AI 助手”，但截图仅显示 Windows PowerShell 中创建并激活 .venv、安装 requests、输出版本 2.32.3、导出 requirements.txt 并退出，未出现内置 AI 助手面板，文字与截图不一致。 步骤1的“执行手动补录操作：打开内置 AI 助手”只重复标题，缺少打开入口、操作路径和成功后的可见结果。 步骤2“启用真实 AI 成稿”"
+  },
+  "visionRuns": [
+    {
+      "kind": "deep_draft",
+      "status": "completed",
+      "model": "deepseek-flash",
+      "latencyMs": 31112
+    },
+    {
+      "kind": "deep_draft",
+      "status": "completed",
+      "model": "deepseek-flash",
+      "latencyMs": 10250
+    }
+  ],
+  "checks": [
+    "内置 AI 服务已就绪（ready=true）",
+    "内置中转地址已注入客户端",
+    "客户端持有内置应用凭证（非厂商 Key）",
+    "AI 设置保存成功",
+    "真实 DeepSeek 握手成功",
+    "设置页不再要求用户填写接口/Key",
+    "开始录制（主窗口隐藏、HUD 显示）",
+    "录制中手动补两步（纯文本模板草稿）",
+    "停止录制并生成新教程",
+    "新教程包含两步模板草稿",
+    "真实快速草稿任务已结束",
+    "真实快速草稿成功写回了至少一个符合条件的步骤",
+    "真实快速草稿写回的步骤来源标记为 AI 初稿",
+    "真实快速草稿已写入 ai_runs 运行记录",
+    "深度成稿默认不发送截图",
+    "真实深度成稿返回可应用的步骤建议",
+    "未勾选截图授权时仅依据文字生成",
+    "仅生成深度建议时教程内容未被修改",
+    "真实深度成稿已写入 ai_runs（deep_draft/completed/deepseek-flash）",
+    "允许 AI 理解截图开关已打开",
+    "内置视觉模型就绪，可勾选本次截图授权",
+    "真实视觉成稿已发送 1 张截图并返回步骤建议",
+    "仅生成视觉建议时教程内容未被修改（人工确认后才应用）",
+    "真实视觉深度成稿成功记录运行",
+    "全程无页面错误"
+  ],
+  "errors": [],
+  "finishedAt": "2026-12-21T10:24:26.885Z"
+}
